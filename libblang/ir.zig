@@ -12,22 +12,20 @@ pub const Instruction = struct {
 
         ret,
 
-        int,
-
         global_variable,
 
         number,
     };
 
     pub const Kind = union(Tag) {
+        // Index to the functions field of IR
         func: usize,
 
         // Index to the blocks field of IR
         block: usize,
 
+        // Index to the instruction that holds the value to return
         ret: usize,
-
-        int: usize,
 
         // Index to the global_variables field of IR
         global_variable: usize,
@@ -46,6 +44,13 @@ pub const IR = struct {
         vector_size: i64,
     };
 
+    pub const Function = struct {
+        name: []const u8,
+        args: []const []const u8,
+        // Index to the blocks field of IR
+        body: usize,
+    };
+
     allocator: std.mem.Allocator,
     arena: std.heap.ArenaAllocator,
     blocks: std.ArrayList(std.ArrayList(usize)) = .empty,
@@ -53,6 +58,7 @@ pub const IR = struct {
     instructions: std.ArrayList(Instruction) = .empty,
     scopes: std.ArrayList(std.StringHashMap(usize)) = .empty,
     global_variables: std.ArrayList(GlobalVariable) = .empty,
+    functions: std.ArrayList(Function) = .empty,
     insert_block: usize = 0,
 
     pub fn init(allocator: std.mem.Allocator) Self {
@@ -63,6 +69,7 @@ pub const IR = struct {
     }
 
     pub fn deinit(self: *Self) void {
+        self.functions.deinit(self.allocator);
         self.global_variables.deinit(self.allocator);
 
         while (self.scopes.items.len > 0) self.scope_pop();
@@ -95,6 +102,28 @@ pub const IR = struct {
         for (0.., self.instructions.items) |i, instruction| {
             std.log.info("{d: <5} : {}", .{ i, instruction });
         }
+        std.log.info("GlobalVariables:", .{});
+        for (0.., self.global_variables.items) |i, global_variable| {
+            std.log.info("{d: <5} : name={s}, initializers={any}, is_vector={}, vector_size={d}", .{
+                i,
+                global_variable.name,
+                global_variable.initializers,
+                global_variable.is_vector,
+                global_variable.vector_size,
+            });
+        }
+        std.log.info("Functions:", .{});
+        for (0.., self.functions.items) |i, function| {
+            const args = std.mem.join(self.allocator, ", ", function.args) catch @panic("out of memory");
+            defer self.allocator.free(args);
+
+            std.log.info("{d: <5} : name={s}, args=({s}), body={d}", .{
+                i,
+                function.name,
+                args,
+                function.body,
+            });
+        }
     }
 
     fn add_instruction(self: *Self, instruction: Instruction) !usize {
@@ -121,8 +150,7 @@ pub const IR = struct {
     fn gen_node(self: *Self, node: *const ast.Node) !?usize {
         return switch (node.kind) {
             .root => |root| {
-                const block = std.ArrayList(usize).empty;
-                try self.blocks.append(self.allocator, block);
+                try self.blocks.append(self.allocator, .empty);
                 const block_id = self.blocks.items.len - 1;
 
                 self.insert_block = block_id;
@@ -134,15 +162,15 @@ pub const IR = struct {
                 return null;
             },
             .global => |global| {
-                var initilizers = try self.arena.allocator().alloc(usize, global.initializers.len);
+                var initializers = try self.arena.allocator().alloc(usize, global.initializers.len);
 
                 for (global.initializers, 0..) |initializer, i| {
-                    initilizers[i] = (try self.gen_node(initializer)).?;
+                    initializers[i] = (try self.gen_node(initializer)).?;
                 }
 
                 try self.global_variables.append(self.allocator, .{
                     .name = try self.arena.allocator().dupe(u8, global.name),
-                    .initializers = initilizers,
+                    .initializers = initializers,
                     .is_vector = global.is_vector,
                     .vector_size = global.vector_size,
                 });
@@ -153,13 +181,82 @@ pub const IR = struct {
                     .kind = .{ .global_variable = global_variable },
                 });
             },
+            .func_def => |function| {
+                try self.scope_push();
+
+                try self.blocks.append(self.allocator, .empty);
+                const body = self.blocks.items.len - 1;
+
+                const prev_insert_block = self.insert_block;
+                self.insert_block = body;
+
+                switch (function.statement.kind) {
+                    .block => |children| {
+                        for (children) |child| {
+                            _ = try self.gen_node(child);
+                        }
+                    },
+                    else => {
+                        _ = try self.gen_node(function.statement);
+                    },
+                }
+
+                self.insert_block = prev_insert_block;
+                self.scope_pop();
+
+                const args = try self.arena.allocator().alloc([]const u8, function.args.len);
+                for (function.args, 0..) |arg, i| {
+                    args[i] = try self.arena.allocator().dupe(u8, arg);
+                }
+
+                try self.functions.append(self.allocator, .{
+                    .name = try self.arena.allocator().dupe(u8, function.name),
+                    .args = args,
+                    .body = body,
+                });
+                const func = self.functions.items.len - 1;
+
+                return try self.add_instruction(.{
+                    .source_index = node.location,
+                    .kind = .{ .func = func },
+                });
+            },
+            .block => |children| {
+                try self.blocks.append(self.allocator, std.ArrayList(usize).empty);
+                const block_id = self.blocks.items.len - 1;
+
+                const instruction = try self.add_instruction(.{
+                    .source_index = node.location,
+                    .kind = .{ .block = block_id },
+                });
+
+                const prev_insert_block = self.insert_block;
+                self.insert_block = block_id;
+
+                for (children) |child| {
+                    _ = try self.gen_node(child);
+                }
+
+                self.insert_block = prev_insert_block;
+
+                return instruction;
+            },
+            .ret => |expr| {
+                const value = (try self.gen_node(expr.?)).?;
+
+                _ = try self.add_instruction(.{
+                    .source_index = node.location,
+                    .kind = .{ .ret = value },
+                });
+
+                return null;
+            },
             .number => |number| {
                 return try self.add_instruction(.{
                     .source_index = node.location,
                     .kind = .{ .number = number },
                 });
             },
-            else => @panic("todo"),
         };
     }
 
