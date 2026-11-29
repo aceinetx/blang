@@ -1,0 +1,65 @@
+const std = @import("std");
+const IR = @import("ir.zig").IR;
+
+fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR, id: usize) !void {
+    const inst = ir.instructions.items[id];
+    switch (inst.kind) {
+        .func => |func_id| {
+            const func = ir.functions.items[func_id];
+
+            try sb.print(allocator, "int64_t {s} () {{\n", .{func.name});
+
+            const block = ir.blocks.items[func.body];
+            for (block.items) |it| {
+                try gen_inst(allocator, sb, ir, it);
+            }
+
+            try sb.print(allocator, "}}\n", .{});
+        },
+        .number => |number| {
+            try sb.print(allocator, "int64_t _{} = {};\n", .{ id, number });
+        },
+        .ret => |inst_id| {
+            try sb.print(allocator, "return _{};\n", .{inst_id});
+        },
+        .global_variable => |gv_id| {
+            const gv = ir.global_variables.items[gv_id];
+
+            try sb.print(allocator, "int64_t {s}", .{gv.name});
+            if (gv.is_vector)
+                try sb.print(allocator, "[{}]", .{gv.vector_size});
+
+            try sb.appendSlice(allocator, "={");
+
+            for (0.., gv.initializers) |i, init_id| {
+                const init_inst = ir.instructions.items[init_id];
+                if (i > 0) try sb.append(allocator, ',');
+
+                switch (init_inst.kind) {
+                    .number => |number| {
+                        try sb.print(allocator, "{}", .{number});
+                    },
+                    else => {
+                        @panic("invalid global variable initializer");
+                    },
+                }
+            }
+
+            try sb.appendSlice(allocator, "};\n");
+            try sb.print(allocator, "#define _{} {s}\n", .{ id, gv.name });
+        },
+        else => |other| {
+            try sb.print(allocator, "// unhandled {}\n", .{other});
+        },
+    }
+}
+
+pub fn gen(allocator: std.mem.Allocator, ir: *const IR) !std.ArrayList(u8) {
+    var sb = std.ArrayList(u8).empty;
+
+    for (ir.blocks.items[0].items) |inst_id| {
+        try gen_inst(allocator, &sb, ir, inst_id);
+    }
+
+    return sb;
+}

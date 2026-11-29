@@ -23,4 +23,9 @@ pub fn main(init: std.process.Init) !void {
     _ = try ir.gen(parser.root.?);
 
     ir.dump();
+
+    var code = try libblang.backends.c.gen(init.gpa, &ir);
+    defer code.deinit(init.gpa);
+
+    std.log.info("{s}", .{code.items});
 }
