@@ -105,7 +105,7 @@ pub const IR = struct {
 
         const id = self.instructions.items.len - 1;
 
-        self.blocks.items[self.insert_block].append(id);
+        try self.blocks.items[self.insert_block].append(self.allocator, id);
 
         return id;
     }
@@ -121,20 +121,17 @@ pub const IR = struct {
     fn gen_node(self: *Self, node: *const ast.Node) !?usize {
         return switch (node.kind) {
             .root => |root| {
-                var block = std.ArrayList(usize).empty;
+                const block = std.ArrayList(usize).empty;
                 try self.blocks.append(self.allocator, block);
                 const block_id = self.blocks.items.len - 1;
 
                 self.insert_block = block_id;
 
                 for (root) |it| {
-                    try block.append(self.allocator, (try self.gen_node(it)).?);
+                    _ = try self.gen_node(it);
                 }
 
-                return try self.add_instruction(.{
-                    .source_index = node.location,
-                    .kind = .{ .block = block_id },
-                });
+                return null;
             },
             .global => |global| {
                 var initilizers = try self.arena.allocator().alloc(usize, global.initializers.len);
@@ -156,7 +153,6 @@ pub const IR = struct {
                     .kind = .{ .global_variable = global_variable },
                 });
             },
-            .func_def => 0,
             .number => |number| {
                 return try self.add_instruction(.{
                     .source_index = node.location,
