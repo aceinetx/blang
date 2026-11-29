@@ -57,6 +57,8 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
 pub fn gen(allocator: std.mem.Allocator, ir: *const IR) !std.ArrayList(u8) {
     var sb = std.ArrayList(u8).empty;
 
+    try sb.appendSlice(allocator, "#include <stdint.h>\n");
+
     for (ir.blocks.items[0].items) |inst_id| {
         try gen_inst(allocator, &sb, ir, inst_id);
     }
