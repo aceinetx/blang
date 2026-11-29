@@ -22,5 +22,5 @@ pub fn main(init: std.process.Init) !void {
 
     _ = try ir.gen(parser.root.?);
 
-    std.log.info("{any}", .{ir.instructions.items});
+    ir.dump();
 }

@@ -15,7 +15,7 @@ pub const FunctionDefinition = struct {
 
 pub const NodeKind = union(enum) {
     root: []const *const Node,
-    constant: i64,
+    number: i64,
     global: GlobalVariable,
     func_def: FunctionDefinition,
     ret: ?*const Node,
@@ -41,8 +41,8 @@ pub const Node = struct {
                     it.print(indent + 1);
                 }
             },
-            .constant => {
-                std.debug.print("- constant {}\n", .{self.kind.constant});
+            .number => {
+                std.debug.print("- number {}\n", .{self.kind.number});
             },
             .global => {
                 std.debug.print("- global\n", .{});

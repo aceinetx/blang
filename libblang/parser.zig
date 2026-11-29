@@ -64,13 +64,13 @@ pub const Parser = struct {
         switch (token.kind) {
             .number => {
                 var node = try self.create_node();
-                node.kind = .{ .constant = token.kind.number };
+                node.kind = .{ .number = token.kind.number };
                 node.location = token.location;
                 return node;
             },
             // .identifier => {
             //     var node = try self.create_node();
-            //     node.kind = .{ .constant = 0 };
+            //     node.kind = .{ .number = 0 };
             //     node.location = token.location;
             //     return node;
             // },
@@ -134,7 +134,7 @@ pub const Parser = struct {
         const node = try self.create_node();
         node.* = .{
             .kind = .{
-                .constant = num.kind.number,
+                .number = num.kind.number,
             },
             .location = num.location,
         };
