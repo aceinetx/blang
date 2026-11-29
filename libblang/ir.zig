@@ -51,6 +51,15 @@ pub const IR = struct {
         body: usize,
     };
 
+    pub const Diagnostics = struct {
+        location: usize,
+    };
+
+    pub const GenError = error{
+        UndeclaredVariable,
+        VariableRedefinition,
+    };
+
     allocator: std.mem.Allocator,
     arena: std.heap.ArenaAllocator,
     blocks: std.ArrayList(std.ArrayList(usize)) = .empty,
@@ -60,6 +69,7 @@ pub const IR = struct {
     global_variables: std.ArrayList(GlobalVariable) = .empty,
     functions: std.ArrayList(Function) = .empty,
     insert_block: usize = 0,
+    diagnostics: Diagnostics = undefined,
 
     pub fn init(allocator: std.mem.Allocator) Self {
         return Self{
@@ -144,7 +154,24 @@ pub const IR = struct {
     }
 
     fn scope_pop(self: *Self) void {
-        _ = self.scopes.pop();
+        var scope = self.scopes.pop().?;
+        scope.deinit();
+    }
+
+    fn scope_add(self: *Self, name: []const u8, id: usize, location: usize) !void {
+        var scope = self.scopes.lastPtr().?;
+        if (scope.contains(name)) {
+            self.diagnostics.location = location;
+            return GenError.VariableRedefinition;
+        }
+        try scope.put(name, id);
+    }
+
+    fn scope_get(self: *Self, name: []const u8, location: usize) !usize {
+        self.scopes.lastPtr().?.get(name) orelse {
+            self.diagnostics.location = location;
+            return GenError.UndeclaredVariable;
+        };
     }
 
     fn gen_node(self: *Self, node: *const ast.Node) !?usize {
@@ -176,10 +203,14 @@ pub const IR = struct {
                 });
                 const global_variable = self.global_variables.items.len - 1;
 
-                return try self.add_instruction(.{
+                const inst = try self.add_instruction(.{
                     .source_index = node.location,
                     .kind = .{ .global_variable = global_variable },
                 });
+
+                try self.scope_add(global.name, inst, node.location);
+
+                return inst;
             },
             .func_def => |function| {
                 try self.scope_push();
