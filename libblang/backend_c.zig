@@ -48,6 +48,12 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
             try sb.appendSlice(allocator, "};\n");
             try sb.print(allocator, "#define _{} {s}\n", .{ id, gv.name });
         },
+        .alloca => {
+            try sb.print(allocator, "int64_t _{}[1] = {{0}};\n", .{id});
+        },
+        .load => |load_id| {
+            try sb.print(allocator, "int64_t _{} = *_{};\n", .{ id, load_id });
+        },
         else => |other| {
             try sb.print(allocator, "// unhandled {}\n", .{other});
         },

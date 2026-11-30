@@ -16,18 +16,20 @@ pub const ParserError = error{
     UnexpectedStatementToken,
     UnexpectedFunctionArgsToken,
     ExpectedIdentifierOrRparen,
+    ExpectedNumber,
 } || std.mem.Allocator.Error;
 
-pub const ParserDiagnostic = struct {
-    location: usize,
-};
-
 pub const Parser = struct {
+    pub const Diagnostic = struct {
+        location: usize,
+        faulty_token: Token,
+    };
+
     allocator: std.mem.Allocator,
     lexer: *lexer.Lexer,
     arena: std.heap.ArenaAllocator,
     root: ?*ast.Node,
-    diagnostic: ParserDiagnostic,
+    diagnostics: Diagnostic,
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -38,7 +40,7 @@ pub const Parser = struct {
             .lexer = lex,
             .arena = .init(allocator),
             .root = null,
-            .diagnostic = std.mem.zeroes(ParserDiagnostic),
+            .diagnostics = undefined,
         };
     }
 
@@ -53,13 +55,14 @@ pub const Parser = struct {
     fn expect_token(self: *Parser, tag: TokenKindTag, err: ParserError) ParserError!Token {
         const token = self.lexer.next();
         if (token.kind != tag) {
-            self.diagnostic.location = token.location;
+            self.diagnostics.location = token.location;
+            self.diagnostics.faulty_token = token;
             return err;
         }
         return token;
     }
 
-    fn parse_ival(self: *Parser) !*ast.Node {
+    fn parse_constant(self: *Parser) !*ast.Node {
         const token = self.lexer.next();
         switch (token.kind) {
             .number => {
@@ -75,7 +78,31 @@ pub const Parser = struct {
             //     return node;
             // },
             else => {
-                self.diagnostic.location = token.location;
+                self.diagnostics.location = token.location;
+                return ParserError.UnexpectedIvalToken;
+            },
+        }
+    }
+
+    fn parse_ival(self: *Parser) !*ast.Node {
+        const token = self.lexer.next();
+        switch (token.kind) {
+            .number => {
+                var node = try self.create_node();
+                node.kind = .{ .number = token.kind.number };
+                node.location = token.location;
+                return node;
+            },
+            .identifier => |name| {
+                var node = try self.create_node();
+                node.kind = .{
+                    .varref = try self.arena.allocator().dupe(u8, name),
+                };
+                node.location = token.location;
+                return node;
+            },
+            else => {
+                self.diagnostics.location = token.location;
                 return ParserError.UnexpectedIvalToken;
             },
         }
@@ -94,7 +121,7 @@ pub const Parser = struct {
                         try self.parse_ival_list(list);
                     },
                     else => {
-                        self.diagnostic.location = next.location;
+                        self.diagnostics.location = next.location;
                         return ParserError.UnexpectedIvalListToken;
                     },
                 }
@@ -117,28 +144,40 @@ pub const Parser = struct {
                         try self.parse_function_arguments(list);
                     },
                     else => {
-                        self.diagnostic.location = next.location;
+                        self.diagnostics.location = next.location;
                         return ParserError.UnexpectedFunctionArgsToken;
                     },
                 }
             },
             else => {
-                self.diagnostic.location = token.location;
+                self.diagnostics.location = token.location;
                 return ParserError.ExpectedIdentifierOrRparen;
             },
         }
     }
 
     fn parse_expression(self: *Parser) !*ast.Node {
-        const num = try self.expect_token(.number, ParserError.OutOfMemory);
-        const node = try self.create_node();
-        node.* = .{
-            .kind = .{
-                .number = num.kind.number,
+        const token = self.lexer.next();
+        switch (token.kind) {
+            .number => {
+                var node = try self.create_node();
+                node.kind = .{ .number = token.kind.number };
+                node.location = token.location;
+                return node;
             },
-            .location = num.location,
-        };
-        return node;
+            .identifier => |name| {
+                var node = try self.create_node();
+                node.kind = .{
+                    .varref = try self.arena.allocator().dupe(u8, name),
+                };
+                node.location = token.location;
+                return node;
+            },
+            else => {
+                self.diagnostics.location = token.location;
+                return ParserError.UnexpectedIvalToken;
+            },
+        }
     }
 
     fn parse_statement(self: *Parser) !*ast.Node {
@@ -181,8 +220,30 @@ pub const Parser = struct {
                 };
                 return node;
             },
+            .kw_auto => {
+                const name = try self.expect_token(.identifier, ParserError.ExpectedIdentifier);
+
+                _ = try self.expect_token(.semicolon, ParserError.ExpectedSemicolon);
+
+                const names = try self.arena.allocator().alloc([]const u8, 1);
+                names[0] = try self.arena.allocator().dupe(u8, name.kind.identifier);
+                const initializers = try self.arena.allocator().alloc(?*ast.Node, 1);
+                @memset(initializers, null);
+
+                const node = try self.create_node();
+                node.* = .{
+                    .kind = .{
+                        .autovar = .{
+                            .names = names,
+                            .initializers = initializers,
+                        },
+                    },
+                    .location = stmt_token.location,
+                };
+                return node;
+            },
             else => {
-                self.diagnostic.location = stmt_token.location;
+                self.diagnostics.location = stmt_token.location;
                 return ParserError.ExpectedIdentifier;
             },
         }
@@ -258,6 +319,8 @@ pub const Parser = struct {
         try self.lexer.tokenize();
 
         var nodes = std.ArrayList(*ast.Node).empty;
+        errdefer nodes.deinit(self.allocator);
+
         while (self.lexer.peek().kind != .eof) {
             try nodes.append(self.allocator, try self.parse_definition());
         }

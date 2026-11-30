@@ -15,6 +15,10 @@ pub const Instruction = struct {
         global_variable,
 
         number,
+
+        alloca,
+
+        load,
     };
 
     pub const Kind = union(Tag) {
@@ -31,6 +35,11 @@ pub const Instruction = struct {
         global_variable: usize,
 
         number: i64,
+
+        alloca,
+
+        // Index to the instruction that holds the alloca'd variabale
+        load: usize,
     };
 };
 
@@ -168,7 +177,7 @@ pub const IR = struct {
     }
 
     fn scope_get(self: *Self, name: []const u8, location: usize) !usize {
-        self.scopes.lastPtr().?.get(name) orelse {
+        return self.scopes.lastPtr().?.get(name) orelse {
             self.diagnostics.location = location;
             return GenError.UndeclaredVariable;
         };
@@ -288,11 +297,33 @@ pub const IR = struct {
                     .kind = .{ .number = number },
                 });
             },
+            .autovar => |autovar| {
+                for (autovar.names, autovar.initializers) |name, _| {
+                    const inst = try self.add_instruction(.{
+                        .source_index = node.location,
+                        .kind = .alloca,
+                    });
+
+                    try self.scope_add(name, inst, node.location);
+                }
+
+                return null;
+            },
+            .varref => |name| {
+                const index = try self.scope_get(name, node.location);
+
+                const inst = try self.add_instruction(.{
+                    .source_index = node.location,
+                    .kind = .{ .load = index },
+                });
+
+                return inst;
+            },
         };
     }
 
-    pub fn gen(self: *Self, node: *const ast.Node) !?usize {
+    pub fn gen(self: *Self, node: *const ast.Node) !void {
         try self.scope_push();
-        return try self.gen_node(node);
+        _ = try self.gen_node(node);
     }
 };
