@@ -5,3 +5,4 @@ pub const ir = @import("ir.zig");
 pub const backends = struct {
     pub const c = @import("backend_c.zig");
 };
+pub const pretty_print_diagnostic = @import("source_diagnostic_pretty_printer.zig").pretty_print_diagnostic;

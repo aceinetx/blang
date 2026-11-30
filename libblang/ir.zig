@@ -301,14 +301,14 @@ pub const IR = struct {
                     .kind = .{ .number = number },
                 });
             },
-            .autovar => |autovar| {
-                for (autovar.names, autovar.initializers) |name, _| {
+            .autovar => |autovars| {
+                for (autovars) |autovar| {
                     const inst = try self.add_instruction(.{
-                        .source_index = node.location,
+                        .source_index = autovar.location,
                         .kind = .alloca,
                     });
 
-                    try self.scope_add(name, inst, node.location);
+                    try self.scope_add(autovar.name, inst, autovar.location);
                 }
 
                 return null;

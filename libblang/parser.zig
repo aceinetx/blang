@@ -213,32 +213,30 @@ pub const Parser = struct {
                 return node;
             },
             .kw_auto => {
-                var names = std.ArrayList([]const u8).empty;
-                defer names.deinit(self.allocator);
-                var initializers = std.ArrayList(?*ast.Node).empty;
-                defer initializers.deinit(self.allocator);
+                var autovars = std.ArrayList(ast.AutoVar).empty;
+                defer autovars.deinit(self.allocator);
 
                 while (true) {
-                    const name = try self.expect_token(.identifier, ParserError.ExpectedIdentifier);
+                    try autovars.append(self.allocator, .{});
 
-                    try names.append(
-                        self.allocator,
-                        try self.arena.allocator().dupe(u8, name.kind.identifier),
-                    );
+                    // NOTE: This would be a dangling reference once the array
+                    // is modified, but it should be fine since we don't
+                    // modify it in this variable's lifetime
+                    var autovar: *ast.AutoVar = autovars.lastPtr().?;
+
+                    const name = try self.expect_token(.identifier, ParserError.ExpectedIdentifier);
+                    autovar.name = try self.arena.allocator().dupe(u8, name.kind.identifier);
+                    autovar.location = name.location;
 
                     var sep = self.lexer.peek();
                     if (sep.kind == .comma) {
-                        try initializers.append(self.allocator, null);
                         _ = self.lexer.next();
                         continue;
                     } else if (sep.kind == .semicolon) {
-                        try initializers.append(self.allocator, null);
                         break;
                     }
 
-                    const initializer = try self.parse_constant();
-
-                    try initializers.append(self.allocator, initializer);
+                    autovar.initializer = try self.parse_constant();
 
                     sep = self.lexer.peek();
                     if (sep.kind == .comma) {
@@ -255,16 +253,12 @@ pub const Parser = struct {
 
                 _ = try self.expect_token(.semicolon, ParserError.ExpectedSemicolon);
 
-                const names_moved = try self.arena.allocator().dupe([]const u8, names.items);
-                const initializers_moved = try self.arena.allocator().dupe(?*ast.Node, initializers.items);
+                const autovars_moved = try self.arena.allocator().dupe(ast.AutoVar, autovars.items);
 
                 const node = try self.create_node();
                 node.* = .{
                     .kind = .{
-                        .autovar = .{
-                            .names = names_moved,
-                            .initializers = initializers_moved,
-                        },
+                        .autovar = autovars_moved,
                     },
                     .location = stmt_token.location,
                 };

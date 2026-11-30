@@ -14,8 +14,9 @@ pub const FunctionDefinition = struct {
 };
 
 pub const AutoVar = struct {
-    names: [][]const u8,
-    initializers: []const ?*Node,
+    name: []const u8 = &.{},
+    initializer: ?*const Node = null,
+    location: usize = 0,
 };
 
 pub const NodeKind = union(enum) {
@@ -25,7 +26,7 @@ pub const NodeKind = union(enum) {
     func_def: FunctionDefinition,
     ret: ?*const Node,
     block: []const *const Node,
-    autovar: AutoVar,
+    autovar: []const AutoVar,
     varref: []const u8,
     string: []const u8,
 };
@@ -92,13 +93,13 @@ pub const Node = struct {
                     it.print(indent + 1);
                 }
             },
-            .autovar => |autovar| {
+            .autovar => |autovars| {
                 std.debug.print("- autovar\n", .{});
-                for (autovar.names, autovar.initializers) |name, initializer| {
+                for (autovars) |autovar| {
                     Node.print_indent(indent + 1);
-                    std.debug.print("- {s} ", .{name});
+                    std.debug.print("- {s} ", .{autovar.name});
 
-                    if (initializer != null) initializer.?.print(0);
+                    if (autovar.initializer != null) autovar.initializer.?.print(0);
 
                     std.debug.print("\n", .{});
                 }
