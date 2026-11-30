@@ -19,6 +19,8 @@ pub const Instruction = struct {
         alloca,
 
         load,
+
+        string,
     };
 
     pub const Kind = union(Tag) {
@@ -40,6 +42,8 @@ pub const Instruction = struct {
 
         // Index to the instruction that holds the alloca'd variabale
         load: usize,
+
+        string: []const u8,
     };
 };
 
@@ -315,6 +319,16 @@ pub const IR = struct {
                 const inst = try self.add_instruction(.{
                     .source_index = node.location,
                     .kind = .{ .load = index },
+                });
+
+                return inst;
+            },
+            .string => |value| {
+                const inst = try self.add_instruction(.{
+                    .source_index = node.location,
+                    .kind = .{
+                        .string = try self.arena.allocator().dupe(u8, value),
+                    },
                 });
 
                 return inst;

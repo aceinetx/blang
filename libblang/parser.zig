@@ -7,6 +7,7 @@ const ast = @import("ast.zig");
 pub const ParserError = error{
     UnexpectedIvalToken,
     UnexpectedIvalListToken,
+    UnexpectedAutoVarListToken,
     ExpectedRbracket,
     ExpectedRbrace,
     ExpectedIdentifier,
@@ -71,12 +72,14 @@ pub const Parser = struct {
                 node.location = token.location;
                 return node;
             },
-            // .identifier => {
-            //     var node = try self.create_node();
-            //     node.kind = .{ .number = 0 };
-            //     node.location = token.location;
-            //     return node;
-            // },
+            .string_lit => |value| {
+                var node = try self.create_node();
+                node.kind = .{
+                    .string = try self.arena.allocator().dupe(u8, value),
+                };
+                node.location = token.location;
+                return node;
+            },
             else => {
                 self.diagnostics.location = token.location;
                 return ParserError.UnexpectedIvalToken;
@@ -90,6 +93,14 @@ pub const Parser = struct {
             .number => {
                 var node = try self.create_node();
                 node.kind = .{ .number = token.kind.number };
+                node.location = token.location;
+                return node;
+            },
+            .string_lit => |value| {
+                var node = try self.create_node();
+                node.kind = .{
+                    .string = try self.arena.allocator().dupe(u8, value),
+                };
                 node.location = token.location;
                 return node;
             },
@@ -157,27 +168,8 @@ pub const Parser = struct {
     }
 
     fn parse_expression(self: *Parser) !*ast.Node {
-        const token = self.lexer.next();
-        switch (token.kind) {
-            .number => {
-                var node = try self.create_node();
-                node.kind = .{ .number = token.kind.number };
-                node.location = token.location;
-                return node;
-            },
-            .identifier => |name| {
-                var node = try self.create_node();
-                node.kind = .{
-                    .varref = try self.arena.allocator().dupe(u8, name),
-                };
-                node.location = token.location;
-                return node;
-            },
-            else => {
-                self.diagnostics.location = token.location;
-                return ParserError.UnexpectedIvalToken;
-            },
-        }
+        // TODO
+        return self.parse_ival();
     }
 
     fn parse_statement(self: *Parser) !*ast.Node {
@@ -221,21 +213,57 @@ pub const Parser = struct {
                 return node;
             },
             .kw_auto => {
-                const name = try self.expect_token(.identifier, ParserError.ExpectedIdentifier);
+                var names = std.ArrayList([]const u8).empty;
+                defer names.deinit(self.allocator);
+                var initializers = std.ArrayList(?*ast.Node).empty;
+                defer initializers.deinit(self.allocator);
+
+                while (true) {
+                    const name = try self.expect_token(.identifier, ParserError.ExpectedIdentifier);
+
+                    try names.append(
+                        self.allocator,
+                        try self.arena.allocator().dupe(u8, name.kind.identifier),
+                    );
+
+                    var sep = self.lexer.peek();
+                    if (sep.kind == .comma) {
+                        try initializers.append(self.allocator, null);
+                        _ = self.lexer.next();
+                        continue;
+                    } else if (sep.kind == .semicolon) {
+                        try initializers.append(self.allocator, null);
+                        break;
+                    }
+
+                    const initializer = try self.parse_constant();
+
+                    try initializers.append(self.allocator, initializer);
+
+                    sep = self.lexer.peek();
+                    if (sep.kind == .comma) {
+                        _ = self.lexer.next();
+                        continue;
+                    } else if (sep.kind == .semicolon) {
+                        break;
+                    } else {
+                        self.diagnostics.location = sep.location;
+                        self.diagnostics.faulty_token = sep;
+                        return ParserError.UnexpectedAutoVarListToken;
+                    }
+                }
 
                 _ = try self.expect_token(.semicolon, ParserError.ExpectedSemicolon);
 
-                const names = try self.arena.allocator().alloc([]const u8, 1);
-                names[0] = try self.arena.allocator().dupe(u8, name.kind.identifier);
-                const initializers = try self.arena.allocator().alloc(?*ast.Node, 1);
-                @memset(initializers, null);
+                const names_moved = try self.arena.allocator().dupe([]const u8, names.items);
+                const initializers_moved = try self.arena.allocator().dupe(?*ast.Node, initializers.items);
 
                 const node = try self.create_node();
                 node.* = .{
                     .kind = .{
                         .autovar = .{
-                            .names = names,
-                            .initializers = initializers,
+                            .names = names_moved,
+                            .initializers = initializers_moved,
                         },
                     },
                     .location = stmt_token.location,

@@ -5,9 +5,8 @@ pub fn main(init: std.process.Init) !void {
     var lexer = libblang.lexer.Lexer.init(init.gpa,
         \\a 0;
         \\main(argc){
-        \\auto x;
-        \\auto y;
-        \\return(y);
+        \\auto x, x;
+        \\return(x);
         \\}
     );
     defer lexer.deinit();

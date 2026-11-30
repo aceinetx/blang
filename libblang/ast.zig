@@ -27,6 +27,7 @@ pub const NodeKind = union(enum) {
     block: []const *const Node,
     autovar: AutoVar,
     varref: []const u8,
+    string: []const u8,
 };
 
 pub const Node = struct {
@@ -104,6 +105,9 @@ pub const Node = struct {
             },
             .varref => |name| {
                 std.debug.print("- varref {s}\n", .{name});
+            },
+            .string => |value| {
+                std.debug.print("- string {s}\n", .{value});
             },
         }
     }
