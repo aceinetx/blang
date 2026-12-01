@@ -21,10 +21,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .root_source_file = b.path("blang/main.zig"),
             .imports = &.{
-                .{
-                    .name = "libblang",
-                    .module = libblang,
-                },
+                .{ .name = "libblang", .module = libblang },
             },
         }),
     });

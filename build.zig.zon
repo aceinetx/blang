@@ -25,7 +25,7 @@
     .fingerprint = 0x359d884e64d51abf, // Changing this has security and trust implications.
     // Tracks the earliest Zig version that the package considers to be a
     // supported use case.
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     // This field is optional.
     // Each dependency must either provide a `url` and `hash`, or a `path`.
     // `zig build --fetch` can be used to fetch all dependencies of a package, recursively.
@@ -73,7 +73,8 @@
     .paths = .{
         "build.zig",
         "build.zig.zon",
-        "src",
+        "libblang",
+        "blang",
         // For example...
         //"LICENSE",
         //"README.md",
