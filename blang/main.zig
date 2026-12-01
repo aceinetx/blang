@@ -2,14 +2,19 @@ const libblang = @import("libblang");
 const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
-    const code =
-        \\g 69;
-        \\main(argc){
-        \\auto p;
-        \\p = &g;
-        \\return(*p);
-        \\}
-    ;
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+
+    const filename = args[1];
+
+    const output =
+        if (args.len >= 3)
+            args[2]
+        else
+            "a.out";
+
+    const dir = std.Io.Dir.cwd();
+
+    const code = try dir.readFileAlloc(init.io, filename, init.arena.allocator(), .unlimited);
 
     var lexer = libblang.lexer.Lexer.init(init.gpa, code);
     defer lexer.deinit();
@@ -27,7 +32,7 @@ pub fn main(init: std.process.Init) !void {
         return;
     };
 
-    parser.root.?.print(0);
+    // parser.root.?.print(0);
 
     var ir = libblang.ir.IR.init(init.gpa);
     defer ir.deinit();
@@ -96,10 +101,22 @@ pub fn main(init: std.process.Init) !void {
     if (ir.diagnostics.items.len > 0)
         return;
 
-    ir.dump();
+    // ir.dump();
 
-    var c_code = try libblang.backends.c.gen(init.gpa, &ir, code, "<inline>");
+    var c_code = try libblang.backends.c.gen(init.gpa, &ir, code, filename);
     defer c_code.deinit(init.gpa);
 
-    std.log.info("{s}", .{c_code.items});
+    // std.log.info("{s}", .{c_code.items});
+
+    {
+        const file = std.Io.Dir.cwd().createFile(init.io, output, .{}) catch unreachable;
+        defer file.close(init.io);
+
+        var buffer: [2048]u8 = undefined;
+        var writer = file.writer(init.io, &buffer);
+
+        try writer.interface.writeAll(c_code.items);
+
+        try writer.flush();
+    }
 }

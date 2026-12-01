@@ -233,8 +233,6 @@ pub const Parser = struct {
     fn parse_assignment(self: *Parser) !*ast.Node {
         var lhs = try self.parse_postfix();
 
-        std.debug.print("{}", .{self.lexer.peek()});
-
         if (self.lexer.peek().kind == .assign) {
             _ = self.lexer.next();
 
