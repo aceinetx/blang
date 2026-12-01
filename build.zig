@@ -1,13 +1,14 @@
 const std = @import("std");
 
-const BLibraryOptions = struct {
+const BCompileOptions = struct {
     name: []const u8,
     target: ?std.Build.ResolvedTarget = null,
     optimize: ?std.builtin.Optimize = null,
     root_source_file: std.Build.LazyPath,
+    link_libc: bool = true,
 };
 
-fn addBLibrary(b: *std.Build, blang: *std.Build.Step.Compile, opt: BLibraryOptions) *std.Build.Step.Compile {
+fn addBLibrary(b: *std.Build, blang: *std.Build.Step.Compile, opt: BCompileOptions) *std.Build.Step.Compile {
     const run_cmd = b.addRunArtifact(blang);
     run_cmd.addFileArg(opt.root_source_file);
     const output = run_cmd.addOutputFileArg2("a.out.c", .{ .make_absolute = true });
@@ -17,6 +18,31 @@ fn addBLibrary(b: *std.Build, blang: *std.Build.Step.Compile, opt: BLibraryOptio
         .root_module = b.createModule(.{
             .target = opt.target,
             .optimize = opt.optimize,
+            .link_libc = opt.link_libc,
+        }),
+    });
+
+    lib.root_module.addCSourceFile(.{
+        .language = .c,
+        .file = output,
+    });
+
+    lib.step.dependOn(&run_cmd.step);
+
+    return lib;
+}
+
+fn addBExecutable(b: *std.Build, blang: *std.Build.Step.Compile, opt: BCompileOptions) *std.Build.Step.Compile {
+    const run_cmd = b.addRunArtifact(blang);
+    run_cmd.addFileArg(opt.root_source_file);
+    const output = run_cmd.addOutputFileArg2("a.out.c", .{ .make_absolute = true });
+
+    const lib = b.addExecutable(.{
+        .name = opt.name,
+        .root_module = b.createModule(.{
+            .target = opt.target,
+            .optimize = opt.optimize,
+            .link_libc = opt.link_libc,
         }),
     });
 
@@ -88,7 +114,7 @@ pub fn build(b: *std.Build) void {
     // ----------------------------------------------------------
 
     {
-        const lib = addBLibrary(b, exe, .{
+        const lib = addBExecutable(b, exe, .{
             .name = "b_empty",
             .target = target,
             .optimize = optimize,
