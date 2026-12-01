@@ -5,9 +5,7 @@ pub fn main(init: std.process.Init) !void {
     const code =
         \\a 0;
         \\main(argc){
-        \\auto x;
-        \\auto y x;
-        \\return(y);
+        \\return(a);
         \\}
     ;
 
@@ -43,7 +41,7 @@ pub fn main(init: std.process.Init) !void {
 
     ir.dump();
 
-    var c_code = try libblang.backends.c.gen(init.gpa, &ir);
+    var c_code = try libblang.backends.c.gen(init.gpa, &ir, code, "<inline>");
     defer c_code.deinit(init.gpa);
 
     std.log.info("{s}", .{c_code.items});

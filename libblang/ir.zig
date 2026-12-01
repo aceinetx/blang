@@ -193,10 +193,16 @@ pub const IR = struct {
     }
 
     fn scope_get(self: *Self, name: []const u8, location: usize) !usize {
-        return self.scopes.lastPtr().?.get(name) orelse {
-            self.diagnostics.location = location;
-            return GenError.UndeclaredVariable;
-        };
+        var i = self.scopes.items.len;
+        while (i > 0) {
+            i -= 1;
+            const scope = &self.scopes.items[i];
+            if (scope.get(name)) |value|
+                return value;
+        }
+
+        self.diagnostics.location = location;
+        return GenError.UndeclaredVariable;
     }
 
     fn gen_node(self: *Self, node: *const ast.Node) !?usize {

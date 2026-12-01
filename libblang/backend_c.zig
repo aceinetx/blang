@@ -1,8 +1,16 @@
 const std = @import("std");
 const IR = @import("ir.zig").IR;
+const util = @import("util.zig");
 
-fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR, id: usize) !void {
+fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR, source_code: []const u8, source_path: []const u8, id: usize) !void {
     const inst = ir.instructions.items[id];
+
+    const loc = util.exact_location_from_location(source_code, inst.source_index) orelse undefined;
+    try sb.print(allocator, "#line {} \"{s}\"\n", .{
+        loc.line_number,
+        source_path,
+    });
+
     switch (inst.kind) {
         .func => |func_id| {
             const func = ir.functions.items[func_id];
@@ -11,7 +19,7 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
 
             const block = ir.blocks.items[func.body];
             for (block.items) |it| {
-                try gen_inst(allocator, sb, ir, it);
+                try gen_inst(allocator, sb, ir, source_code, source_path, it);
             }
 
             try sb.print(allocator, "}}\n", .{});
@@ -46,7 +54,7 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
             }
 
             try sb.appendSlice(allocator, "};\n");
-            try sb.print(allocator, "#define _{} {s}\n", .{ id, gv.name });
+            try sb.print(allocator, "#define _{} (&{s})\n", .{ id, gv.name });
         },
         .alloca => {
             try sb.print(allocator, "int64_t _{}[1] = {{0}};\n", .{id});
@@ -77,13 +85,13 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
     }
 }
 
-pub fn gen(allocator: std.mem.Allocator, ir: *const IR) !std.ArrayList(u8) {
+pub fn gen(allocator: std.mem.Allocator, ir: *const IR, source_code: []const u8, source_path: []const u8) !std.ArrayList(u8) {
     var sb = std.ArrayList(u8).empty;
 
     try sb.appendSlice(allocator, "#include <stdint.h>\n");
 
     for (ir.blocks.items[0].items) |inst_id| {
-        try gen_inst(allocator, &sb, ir, inst_id);
+        try gen_inst(allocator, &sb, ir, source_code, source_path, inst_id);
     }
 
     return sb;
