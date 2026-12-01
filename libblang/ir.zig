@@ -21,6 +21,8 @@ pub const Instruction = struct {
         load,
 
         string,
+
+        store,
     };
 
     pub const Kind = union(Tag) {
@@ -44,6 +46,16 @@ pub const Instruction = struct {
         load: usize,
 
         string: []const u8,
+
+        store: Store,
+    };
+
+    pub const Store = struct {
+        // Index to the instruction that holds the alloca'd variabale
+        destination: usize,
+
+        // Index to the instruction that holds the value
+        value: usize,
     };
 };
 
@@ -309,6 +321,18 @@ pub const IR = struct {
                     });
 
                     try self.scope_add(autovar.name, inst, autovar.location);
+
+                    if (autovar.initializer) |initializer| {
+                        const value = try self.gen_node(initializer) orelse @panic("invalid initializer");
+
+                        _ = try self.add_instruction(.{
+                            .source_index = autovar.location,
+                            .kind = .{ .store = .{
+                                .destination = inst,
+                                .value = value,
+                            } },
+                        });
+                    }
                 }
 
                 return null;

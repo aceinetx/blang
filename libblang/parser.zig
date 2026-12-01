@@ -5,6 +5,7 @@ const std = @import("std");
 const ast = @import("ast.zig");
 
 pub const ParserError = error{
+    UnexpectedConstantToken,
     UnexpectedIvalToken,
     UnexpectedIvalListToken,
     UnexpectedAutoVarListToken,
@@ -82,7 +83,8 @@ pub const Parser = struct {
             },
             else => {
                 self.diagnostics.location = token.location;
-                return ParserError.UnexpectedIvalToken;
+                self.diagnostics.faulty_token = token;
+                return ParserError.UnexpectedConstantToken;
             },
         }
     }
@@ -114,6 +116,7 @@ pub const Parser = struct {
             },
             else => {
                 self.diagnostics.location = token.location;
+                self.diagnostics.faulty_token = token;
                 return ParserError.UnexpectedIvalToken;
             },
         }
@@ -236,7 +239,8 @@ pub const Parser = struct {
                         break;
                     }
 
-                    autovar.initializer = try self.parse_constant();
+                    //autovar.initializer = try self.parse_constant();
+                    autovar.initializer = try self.parse_ival();
 
                     sep = self.lexer.peek();
                     if (sep.kind == .comma) {

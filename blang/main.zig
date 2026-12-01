@@ -6,7 +6,8 @@ pub fn main(init: std.process.Init) !void {
         \\a 0;
         \\main(argc){
         \\auto x;
-        \\return(x);
+        \\auto y x;
+        \\return(y);
         \\}
     ;
 
