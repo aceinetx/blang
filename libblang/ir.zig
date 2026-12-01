@@ -439,6 +439,11 @@ pub const IR = struct {
 
                 return inst;
             },
+            .addrof => |value| {
+                const index = try self.gen_node(value, false) orelse undefined;
+
+                return index;
+            },
         };
     }
 

@@ -205,6 +205,15 @@ pub const Parser = struct {
                 node.location = token.location;
                 return node;
             },
+            .bitand => {
+                const value = try self.parse_primary();
+                var node = try self.create_node();
+                node.kind = .{
+                    .addrof = value,
+                };
+                node.location = token.location;
+                return node;
+            },
             else => {
                 self.diagnostics.faulty_token = token;
                 self.diagnostics.location = token.location;

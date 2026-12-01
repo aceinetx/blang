@@ -36,6 +36,7 @@ pub const NodeKind = union(enum) {
     string: []const u8,
     deref: *const Node,
     assignment: Assignment,
+    addrof: *const Node,
 };
 
 pub const Node = struct {
@@ -125,6 +126,10 @@ pub const Node = struct {
                 std.debug.print("- assignment\n", .{});
                 assignment.lhs.print(indent + 1);
                 assignment.rhs.print(indent + 1);
+            },
+            .addrof => |node| {
+                std.debug.print("- addrof\n", .{});
+                node.print(indent + 1);
             },
         }
     }
