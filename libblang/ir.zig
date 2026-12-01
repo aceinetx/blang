@@ -78,11 +78,25 @@ pub const IR = struct {
 
     pub const Diagnostics = struct {
         location: usize,
+        kind: ?Kind,
+
+        pub const Kind = union(enum) {
+            variable_redefinition: struct {
+                name: []const u8,
+                first_defined_at: usize,
+            },
+
+            undeclared_variable: []const u8,
+        };
     };
 
     pub const GenError = error{
-        UndeclaredVariable,
-        VariableRedefinition,
+        FatalError,
+    };
+
+    pub const Variable = struct {
+        alloca_instruction: usize,
+        definition_source_location: usize,
     };
 
     allocator: std.mem.Allocator,
@@ -90,7 +104,7 @@ pub const IR = struct {
     blocks: std.ArrayList(std.ArrayList(usize)) = .empty,
     strings: std.ArrayList([]const u8) = .empty,
     instructions: std.ArrayList(Instruction) = .empty,
-    scopes: std.ArrayList(std.StringHashMap(usize)) = .empty,
+    scopes: std.ArrayList(std.StringHashMap(Variable)) = .empty,
     global_variables: std.ArrayList(GlobalVariable) = .empty,
     functions: std.ArrayList(Function) = .empty,
     insert_block: usize = 0,
@@ -185,11 +199,20 @@ pub const IR = struct {
 
     fn scope_add(self: *Self, name: []const u8, id: usize, location: usize) !void {
         var scope = self.scopes.lastPtr().?;
-        if (scope.contains(name)) {
+        if (scope.get(name)) |variable| {
             self.diagnostics.location = location;
-            return GenError.VariableRedefinition;
+            self.diagnostics.kind = .{ .variable_redefinition = .{
+                .name = try self.arena.allocator().dupe(u8, name),
+                .first_defined_at = variable.definition_source_location,
+            } };
+
+            return GenError.FatalError;
         }
-        try scope.put(name, id);
+
+        try scope.put(name, .{
+            .alloca_instruction = id,
+            .definition_source_location = location,
+        });
     }
 
     fn scope_get(self: *Self, name: []const u8, location: usize) !usize {
@@ -197,12 +220,15 @@ pub const IR = struct {
         while (i > 0) {
             i -= 1;
             const scope = &self.scopes.items[i];
-            if (scope.get(name)) |value|
-                return value;
+            if (scope.get(name)) |variable|
+                return variable.alloca_instruction;
         }
 
         self.diagnostics.location = location;
-        return GenError.UndeclaredVariable;
+        self.diagnostics.kind = .{
+            .undeclared_variable = try self.arena.allocator().dupe(u8, name),
+        };
+        return GenError.FatalError;
     }
 
     fn gen_node(self: *Self, node: *const ast.Node) !?usize {

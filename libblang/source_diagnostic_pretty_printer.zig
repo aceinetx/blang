@@ -1,6 +1,12 @@
 const std = @import("std");
+const util = @import("util.zig");
 
-pub fn pretty_print_diagnostic(io: std.Io, allocator: std.mem.Allocator, code: []const u8, location: usize, comptime format: []const u8, args: anytype) !void {
+pub const Level = enum {
+    @"error",
+    note,
+};
+
+pub fn pretty_print_diagnostic(io: std.Io, allocator: std.mem.Allocator, code: []const u8, location: usize, level: Level, comptime format: []const u8, args: anytype) !void {
     const message = try allocator.print(format, args);
     defer allocator.free(message);
 
@@ -9,27 +15,20 @@ pub fn pretty_print_diagnostic(io: std.Io, allocator: std.mem.Allocator, code: [
     var writer = stdout.writer(io, &buffer);
     var interface = &writer.interface;
 
-    var lines = std.mem.splitAny(u8, code, "\n");
+    const level_string = switch (level) {
+        .@"error" => "\x1b[1;91merror\x1b[39m:",
+        .note => "\x1b[1;96m note\x1b[39m:",
+    };
 
-    try interface.print("error: {s}\n", .{message});
+    try interface.print("{s}\x1b[0m {s}\n", .{ level_string, message });
 
-    var line_number: usize = 1;
-    while (lines.next()) |line| {
-        const start = line.ptr - code.ptr;
-        const end = start + line.len;
+    const loc = util.exact_location_from_location(code, location) orelse undefined;
 
-        if (location >= start and location <= end) {
-            const line_offset = location - start;
-
-            try interface.print("{d: >5} | {s}\n", .{ line_number, line });
-            for (0..line_offset + 8) |_| {
-                try interface.writeByte(' ');
-            }
-            _ = try interface.write("^\n");
-        }
-
-        line_number += 1;
+    try interface.print("{d: >5} | {s}\n", .{ loc.line_number, loc.line_slice });
+    for (0..loc.line_offset + 8) |_| {
+        try interface.writeByte(' ');
     }
+    _ = try interface.write("^\n");
 
     try writer.flush();
 }

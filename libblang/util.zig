@@ -11,6 +11,7 @@ pub const ExactLocation = struct {
     line_end: usize,
     line_offset: usize,
     line_number: usize,
+    line_slice: []const u8,
 };
 
 pub fn exact_location_from_location(s: []const u8, location: usize) ?ExactLocation {
@@ -28,6 +29,7 @@ pub fn exact_location_from_location(s: []const u8, location: usize) ?ExactLocati
                 .line_end = end,
                 .line_offset = line_offset,
                 .line_number = line_number,
+                .line_slice = line,
             };
         }
 

@@ -5,7 +5,8 @@ pub fn main(init: std.process.Init) !void {
     const code =
         \\a 0;
         \\main(argc){
-        \\return(a);
+        \\auto x;
+        \\return(x);
         \\}
     ;
 
@@ -19,7 +20,7 @@ pub fn main(init: std.process.Init) !void {
         std.log.err("Parsing failed: {}", .{e});
         std.log.err("At location {}", .{parser.diagnostics.location});
         std.log.err("Faulty token {}", .{parser.diagnostics.faulty_token});
-        libblang.pretty_print_diagnostic(init.io, init.gpa, code, parser.diagnostics.location, "{}", .{e}) catch |ee| {
+        libblang.pretty_print_diagnostic(init.io, init.gpa, code, parser.diagnostics.location, .@"error", "{}", .{e}) catch |ee| {
             std.log.err("Error printing diagnostic: {}", .{ee});
         };
         return;
@@ -31,11 +32,51 @@ pub fn main(init: std.process.Init) !void {
     defer ir.deinit();
 
     ir.gen(parser.root.?) catch |e| {
-        std.log.err("IR gen failed: {}", .{e});
-        std.log.err("At location {}", .{ir.diagnostics.location});
-        libblang.pretty_print_diagnostic(init.io, init.gpa, code, ir.diagnostics.location, "{}", .{e}) catch |ee| {
-            std.log.err("Error printing diagnostic: {}", .{ee});
-        };
+        if (ir.diagnostics.kind) |kind| {
+            switch (kind) {
+                .variable_redefinition => |redef| {
+                    libblang.pretty_print_diagnostic(
+                        init.io,
+                        init.gpa,
+                        code,
+                        ir.diagnostics.location,
+                        .@"error",
+                        "redefinition of variable {s}",
+                        .{redef.name},
+                    ) catch {};
+                    libblang.pretty_print_diagnostic(
+                        init.io,
+                        init.gpa,
+                        code,
+                        redef.first_defined_at,
+                        .note,
+                        "first defined at here",
+                        .{},
+                    ) catch {};
+                },
+                .undeclared_variable => |undecl| {
+                    libblang.pretty_print_diagnostic(
+                        init.io,
+                        init.gpa,
+                        code,
+                        ir.diagnostics.location,
+                        .@"error",
+                        "undeclared variable {s}",
+                        .{undecl},
+                    ) catch {};
+                },
+            }
+        } else {
+            libblang.pretty_print_diagnostic(
+                init.io,
+                init.gpa,
+                code,
+                ir.diagnostics.location,
+                .@"error",
+                "{}",
+                .{e},
+            ) catch {};
+        }
         return;
     };
 
