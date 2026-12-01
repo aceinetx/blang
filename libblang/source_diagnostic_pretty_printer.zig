@@ -16,11 +16,11 @@ pub fn pretty_print_diagnostic(io: std.Io, allocator: std.mem.Allocator, code: [
     var interface = &writer.interface;
 
     const level_string = switch (level) {
-        .@"error" => "\x1b[1;91merror\x1b[39m:",
-        .note => "\x1b[1;96m note\x1b[39m:",
+        .@"error" => "\x1b[91merror",
+        .note => "\x1b[96m note",
     };
 
-    try interface.print("{s}\x1b[0m {s}\n", .{ level_string, message });
+    try interface.print("\x1b[1m{s}\x1b[39m:\x1b[0m {s}\n", .{ level_string, message });
 
     const loc = util.exact_location_from_location(code, location) orelse undefined;
 
