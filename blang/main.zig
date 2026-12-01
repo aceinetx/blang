@@ -3,11 +3,11 @@ const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
     const code =
+        \\g 69;
         \\main(argc){
-        \\auto x, y;
-        \\x = 69;
-        \\y = &x;
-        \\return(*y);
+        \\auto p;
+        \\p = &g;
+        \\return(*p);
         \\}
     ;
 
@@ -77,6 +77,17 @@ pub fn main(init: std.process.Init) !void {
                     .@"error",
                     "undeclared variable {s}",
                     .{undecl},
+                ) catch {};
+            },
+            .cannot_be_lvalue => {
+                libblang.pretty_print_diagnostic(
+                    init.io,
+                    init.gpa,
+                    code,
+                    diagnostic.location,
+                    .@"error",
+                    "this cannot be an lvalue",
+                    .{},
                 ) catch {};
             },
         }

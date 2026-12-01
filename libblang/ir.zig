@@ -87,6 +87,8 @@ pub const IR = struct {
             },
 
             undeclared_variable: []const u8,
+
+            cannot_be_lvalue,
         };
     };
 
@@ -362,6 +364,15 @@ pub const IR = struct {
                 return null;
             },
             .number => |number| {
+                if (!rvalue) {
+                    const diagnostic: Diagnostic = .{
+                        .location = node.location,
+                        .kind = .cannot_be_lvalue,
+                    };
+
+                    try self.diagnostics.append(self.allocator, diagnostic);
+                }
+
                 return try self.add_instruction(.{
                     .source_index = node.location,
                     .kind = .{ .number = number },
@@ -406,6 +417,15 @@ pub const IR = struct {
                 }
             },
             .string => |value| {
+                if (!rvalue) {
+                    const diagnostic: Diagnostic = .{
+                        .location = node.location,
+                        .kind = .cannot_be_lvalue,
+                    };
+
+                    try self.diagnostics.append(self.allocator, diagnostic);
+                }
+
                 const inst = try self.add_instruction(.{
                     .source_index = node.location,
                     .kind = .{
