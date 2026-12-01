@@ -19,6 +19,11 @@ pub const AutoVar = struct {
     location: usize = 0,
 };
 
+pub const Assignment = struct {
+    lhs: *const Node,
+    rhs: *const Node,
+};
+
 pub const NodeKind = union(enum) {
     root: []const *const Node,
     number: i64,
@@ -29,6 +34,8 @@ pub const NodeKind = union(enum) {
     autovar: []const AutoVar,
     varref: []const u8,
     string: []const u8,
+    deref: *const Node,
+    assignment: Assignment,
 };
 
 pub const Node = struct {
@@ -109,6 +116,15 @@ pub const Node = struct {
             },
             .string => |value| {
                 std.debug.print("- string {s}\n", .{value});
+            },
+            .deref => |node| {
+                std.debug.print("- deref\n", .{});
+                node.print(indent + 1);
+            },
+            .assignment => |assignment| {
+                std.debug.print("- assignment\n", .{});
+                assignment.lhs.print(indent + 1);
+                assignment.rhs.print(indent + 1);
             },
         }
     }

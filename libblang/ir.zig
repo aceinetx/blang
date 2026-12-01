@@ -253,7 +253,7 @@ pub const IR = struct {
         return 0;
     }
 
-    fn gen_node(self: *Self, node: *const ast.Node) !?usize {
+    fn gen_node(self: *Self, node: *const ast.Node, rvalue: bool) !?usize {
         return switch (node.kind) {
             .root => |root| {
                 try self.blocks.append(self.allocator, .empty);
@@ -262,7 +262,7 @@ pub const IR = struct {
                 self.insert_block = block_id;
 
                 for (root) |it| {
-                    _ = try self.gen_node(it);
+                    _ = try self.gen_node(it, true);
                 }
 
                 return null;
@@ -271,7 +271,7 @@ pub const IR = struct {
                 var initializers = try self.arena.allocator().alloc(usize, global.initializers.len);
 
                 for (global.initializers, 0..) |initializer, i| {
-                    initializers[i] = (try self.gen_node(initializer)).?;
+                    initializers[i] = (try self.gen_node(initializer, true)).?;
                 }
 
                 try self.global_variables.append(self.allocator, .{
@@ -303,11 +303,11 @@ pub const IR = struct {
                 switch (function.statement.kind) {
                     .block => |children| {
                         for (children) |child| {
-                            _ = try self.gen_node(child);
+                            _ = try self.gen_node(child, true);
                         }
                     },
                     else => {
-                        _ = try self.gen_node(function.statement);
+                        _ = try self.gen_node(function.statement, true);
                     },
                 }
 
@@ -344,7 +344,7 @@ pub const IR = struct {
                 self.insert_block = block_id;
 
                 for (children) |child| {
-                    _ = try self.gen_node(child);
+                    _ = try self.gen_node(child, true);
                 }
 
                 self.insert_block = prev_insert_block;
@@ -352,7 +352,7 @@ pub const IR = struct {
                 return instruction;
             },
             .ret => |expr| {
-                const value = (try self.gen_node(expr.?)).?;
+                const value = (try self.gen_node(expr.?, true)).?;
 
                 _ = try self.add_instruction(.{
                     .source_index = node.location,
@@ -377,7 +377,7 @@ pub const IR = struct {
                     try self.scope_add(autovar.name, inst, autovar.location);
 
                     if (autovar.initializer) |initializer| {
-                        const value = try self.gen_node(initializer) orelse @panic("invalid initializer");
+                        const value = try self.gen_node(initializer, true) orelse @panic("invalid initializer");
 
                         _ = try self.add_instruction(.{
                             .source_index = autovar.location,
@@ -394,12 +394,16 @@ pub const IR = struct {
             .varref => |name| {
                 const index = try self.scope_get(name, node.location);
 
-                const inst = try self.add_instruction(.{
-                    .source_index = node.location,
-                    .kind = .{ .load = index },
-                });
+                if (rvalue) {
+                    const inst = try self.add_instruction(.{
+                        .source_index = node.location,
+                        .kind = .{ .load = index },
+                    });
 
-                return inst;
+                    return inst;
+                } else {
+                    return index;
+                }
             },
             .string => |value| {
                 const inst = try self.add_instruction(.{
@@ -411,11 +415,35 @@ pub const IR = struct {
 
                 return inst;
             },
+            .deref => |deref| {
+                const value = try self.gen_node(deref, true) orelse undefined;
+
+                const inst = try self.add_instruction(.{
+                    .source_index = node.location,
+                    .kind = .{ .load = value },
+                });
+
+                return inst;
+            },
+            .assignment => |assignment| {
+                const lhs = try self.gen_node(assignment.lhs, false) orelse undefined;
+                const rhs = try self.gen_node(assignment.rhs, true) orelse undefined;
+
+                const inst = try self.add_instruction(.{
+                    .source_index = node.location,
+                    .kind = .{ .store = .{
+                        .destination = lhs,
+                        .value = rhs,
+                    } },
+                });
+
+                return inst;
+            },
         };
     }
 
     pub fn gen(self: *Self, node: *const ast.Node) !void {
         try self.scope_push();
-        _ = try self.gen_node(node);
+        _ = try self.gen_node(node, true);
     }
 };

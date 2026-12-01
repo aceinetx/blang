@@ -43,4 +43,15 @@ pub fn build(b: *std.Build) void {
 
     const check_step = b.step("check", "Check");
     check_step.dependOn(&exe.step);
+
+    // ----------------------------------------------------------
+
+    const mod_tests = b.addTest(.{
+        .root_module = libblang,
+    });
+
+    const run_mod_tests = b.addRunArtifact(mod_tests);
+
+    const test_step = b.step("test", "Run tests");
+    test_step.dependOn(&run_mod_tests.step);
 }

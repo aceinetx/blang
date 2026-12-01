@@ -273,7 +273,7 @@ pub const Lexer = struct {
                 return .{ .kind = .div, .location = self.tokenize_pos - 1 };
             } else if (c == '=') {
                 self.tokenize_pos += 1;
-                if (self.char(1) == '=') {
+                if (self.char(0) == '=') {
                     self.tokenize_pos += 1;
                     return .{ .kind = .equal, .location = self.tokenize_pos - 2 };
                 }
@@ -324,3 +324,19 @@ pub const Lexer = struct {
         return .{ .kind = .eof, .location = self.tokenize_pos };
     }
 };
+
+test "equal/assign op test" {
+    const code =
+        \\ = == = ==
+    ;
+
+    var lexer = Lexer.init(std.testing.allocator, code);
+    defer lexer.deinit();
+
+    try lexer.tokenize();
+
+    try std.testing.expectEqual(.assign, lexer.tokens.items[0].kind);
+    try std.testing.expectEqual(.equal, lexer.tokens.items[1].kind);
+    try std.testing.expectEqual(.assign, lexer.tokens.items[2].kind);
+    try std.testing.expectEqual(.equal, lexer.tokens.items[3].kind);
+}

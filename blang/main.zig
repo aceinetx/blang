@@ -3,11 +3,10 @@ const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
     const code =
-        \\a 0;
         \\main(argc){
         \\auto x;
-        \\auto y,x,a;
-        \\return(b);
+        \\x = 69;
+        \\return(x);
         \\}
     ;
 

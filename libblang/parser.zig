@@ -5,6 +5,7 @@ const std = @import("std");
 const ast = @import("ast.zig");
 
 pub const ParserError = error{
+    UnexpectedExpressionPrimaryToken,
     UnexpectedConstantToken,
     UnexpectedIvalToken,
     UnexpectedIvalListToken,
@@ -170,9 +171,80 @@ pub const Parser = struct {
         }
     }
 
-    fn parse_expression(self: *Parser) !*ast.Node {
+    fn parse_primary(self: *Parser) !*ast.Node {
+        const token = self.lexer.next();
+        switch (token.kind) {
+            .number => {
+                var node = try self.create_node();
+                node.kind = .{ .number = token.kind.number };
+                node.location = token.location;
+                return node;
+            },
+            .string_lit => |value| {
+                var node = try self.create_node();
+                node.kind = .{
+                    .string = try self.arena.allocator().dupe(u8, value),
+                };
+                node.location = token.location;
+                return node;
+            },
+            .identifier => |name| {
+                var node = try self.create_node();
+                node.kind = .{
+                    .varref = try self.arena.allocator().dupe(u8, name),
+                };
+                node.location = token.location;
+                return node;
+            },
+            .mul => {
+                const value = try self.parse_primary();
+                var node = try self.create_node();
+                node.kind = .{
+                    .deref = value,
+                };
+                node.location = token.location;
+                return node;
+            },
+            else => {
+                self.diagnostics.faulty_token = token;
+                self.diagnostics.location = token.location;
+                return ParserError.UnexpectedExpressionPrimaryToken;
+            },
+        }
+    }
+
+    fn parse_postfix(self: *Parser) !*ast.Node {
+        const lhs = self.parse_primary();
+
         // TODO
-        return self.parse_ival();
+
+        return lhs;
+    }
+
+    fn parse_assignment(self: *Parser) !*ast.Node {
+        var lhs = try self.parse_postfix();
+
+        std.debug.print("{}", .{self.lexer.peek()});
+
+        if (self.lexer.peek().kind == .assign) {
+            _ = self.lexer.peek();
+
+            const rhs = try self.parse_postfix();
+
+            var node = try self.create_node();
+            node.kind = .{ .assignment = .{
+                .lhs = lhs,
+                .rhs = rhs,
+            } };
+            node.location = lhs.location;
+            lhs = node;
+        }
+
+        return lhs;
+    }
+
+    fn parse_expression(self: *Parser) !*ast.Node {
+        return self.parse_assignment();
     }
 
     fn parse_statement(self: *Parser) !*ast.Node {
@@ -269,8 +341,9 @@ pub const Parser = struct {
                 return node;
             },
             else => {
-                self.diagnostics.location = stmt_token.location;
-                return ParserError.ExpectedIdentifier;
+                self.lexer.index -= 1;
+
+                return try self.parse_expression();
             },
         }
     }

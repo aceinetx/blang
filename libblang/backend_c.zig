@@ -74,7 +74,8 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
             try sb.print(allocator, "int64_t _{} = (int64_t)_{0}s;\n", .{id});
         },
         .store => |store| {
-            try sb.print(allocator, "*_{} = _{};\n", .{
+            try sb.print(allocator, "int64_t _{} = *_{} = _{};\n", .{
+                id,
                 store.destination,
                 store.value,
             });
