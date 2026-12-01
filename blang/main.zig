@@ -6,8 +6,8 @@ pub fn main(init: std.process.Init) !void {
         \\a 0;
         \\main(argc){
         \\auto x;
-        \\auto y,x;
-        \\return(x);
+        \\auto y,x,a;
+        \\return(b);
         \\}
     ;
 
@@ -33,53 +33,57 @@ pub fn main(init: std.process.Init) !void {
     defer ir.deinit();
 
     ir.gen(parser.root.?) catch |e| {
-        if (ir.diagnostics.kind) |kind| {
-            switch (kind) {
-                .variable_redefinition => |redef| {
-                    libblang.pretty_print_diagnostic(
-                        init.io,
-                        init.gpa,
-                        code,
-                        ir.diagnostics.location,
-                        .@"error",
-                        "redefinition of variable {s}",
-                        .{redef.name},
-                    ) catch {};
-                    libblang.pretty_print_diagnostic(
-                        init.io,
-                        init.gpa,
-                        code,
-                        redef.first_defined_at,
-                        .note,
-                        "first defined at here",
-                        .{},
-                    ) catch {};
-                },
-                .undeclared_variable => |undecl| {
-                    libblang.pretty_print_diagnostic(
-                        init.io,
-                        init.gpa,
-                        code,
-                        ir.diagnostics.location,
-                        .@"error",
-                        "undeclared variable {s}",
-                        .{undecl},
-                    ) catch {};
-                },
-            }
-        } else {
-            libblang.pretty_print_diagnostic(
-                init.io,
-                init.gpa,
-                code,
-                ir.diagnostics.location,
-                .@"error",
-                "{}",
-                .{e},
-            ) catch {};
-        }
+        libblang.pretty_print_diagnostic(
+            init.io,
+            init.gpa,
+            "",
+            0,
+            .@"error",
+            "{}",
+            .{e},
+        ) catch {};
+
         return;
     };
+
+    for (ir.diagnostics.items) |diagnostic| {
+        switch (diagnostic.kind) {
+            .variable_redefinition => |redef| {
+                libblang.pretty_print_diagnostic(
+                    init.io,
+                    init.gpa,
+                    code,
+                    diagnostic.location,
+                    .@"error",
+                    "redefinition of variable {s}",
+                    .{redef.name},
+                ) catch {};
+                libblang.pretty_print_diagnostic(
+                    init.io,
+                    init.gpa,
+                    code,
+                    redef.first_defined_at,
+                    .note,
+                    "first defined at here",
+                    .{},
+                ) catch {};
+            },
+            .undeclared_variable => |undecl| {
+                libblang.pretty_print_diagnostic(
+                    init.io,
+                    init.gpa,
+                    code,
+                    diagnostic.location,
+                    .@"error",
+                    "undeclared variable {s}",
+                    .{undecl},
+                ) catch {};
+            },
+        }
+    }
+
+    if (ir.diagnostics.items.len > 0)
+        return;
 
     ir.dump();
 

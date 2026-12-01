@@ -76,9 +76,9 @@ pub const IR = struct {
         body: usize,
     };
 
-    pub const Diagnostics = struct {
+    pub const Diagnostic = struct {
         location: usize,
-        kind: ?Kind,
+        kind: Kind,
 
         pub const Kind = union(enum) {
             variable_redefinition: struct {
@@ -108,7 +108,7 @@ pub const IR = struct {
     global_variables: std.ArrayList(GlobalVariable) = .empty,
     functions: std.ArrayList(Function) = .empty,
     insert_block: usize = 0,
-    diagnostics: Diagnostics = undefined,
+    diagnostics: std.ArrayList(Diagnostic) = .empty,
 
     pub fn init(allocator: std.mem.Allocator) Self {
         return Self{
@@ -118,6 +118,8 @@ pub const IR = struct {
     }
 
     pub fn deinit(self: *Self) void {
+        self.diagnostics.deinit(self.allocator);
+
         self.functions.deinit(self.allocator);
         self.global_variables.deinit(self.allocator);
 
@@ -198,21 +200,37 @@ pub const IR = struct {
     }
 
     fn scope_add(self: *Self, name: []const u8, id: usize, location: usize) !void {
-        var scope = self.scopes.lastPtr().?;
-        if (scope.get(name)) |variable| {
-            self.diagnostics.location = location;
-            self.diagnostics.kind = .{ .variable_redefinition = .{
-                .name = try self.arena.allocator().dupe(u8, name),
-                .first_defined_at = variable.definition_source_location,
-            } };
+        if (self.scope_get_raw(name)) |variable| {
+            const diagnostic: Diagnostic = .{
+                .location = location,
+                .kind = .{ .variable_redefinition = .{
+                    .name = try self.arena.allocator().dupe(u8, name),
+                    .first_defined_at = variable.definition_source_location,
+                } },
+            };
+            try self.diagnostics.append(self.allocator, diagnostic);
 
-            return GenError.FatalError;
+            return;
         }
+
+        var scope = self.scopes.lastPtr().?;
 
         try scope.put(name, .{
             .alloca_instruction = id,
             .definition_source_location = location,
         });
+    }
+
+    fn scope_get_raw(self: *Self, name: []const u8) ?Variable {
+        var i = self.scopes.items.len;
+        while (i > 0) {
+            i -= 1;
+            const scope = &self.scopes.items[i];
+            if (scope.get(name)) |variable|
+                return variable;
+        }
+
+        return null;
     }
 
     fn scope_get(self: *Self, name: []const u8, location: usize) !usize {
@@ -224,11 +242,15 @@ pub const IR = struct {
                 return variable.alloca_instruction;
         }
 
-        self.diagnostics.location = location;
-        self.diagnostics.kind = .{
-            .undeclared_variable = try self.arena.allocator().dupe(u8, name),
+        const diagnostic: Diagnostic = .{
+            .location = location,
+            .kind = .{
+                .undeclared_variable = try self.arena.allocator().dupe(u8, name),
+            },
         };
-        return GenError.FatalError;
+        try self.diagnostics.append(self.allocator, diagnostic);
+
+        return 0;
     }
 
     fn gen_node(self: *Self, node: *const ast.Node) !?usize {
