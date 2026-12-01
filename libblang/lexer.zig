@@ -215,13 +215,7 @@ pub const Lexer = struct {
                 };
             }
 
-            if (c == '=') {
-                self.tokenize_pos += 1;
-                return .{
-                    .kind = .equal,
-                    .location = self.tokenize_pos - 1,
-                };
-            } else if (c == '(') {
+            if (c == '(') {
                 self.tokenize_pos += 1;
                 return .{ .kind = .lparen, .location = self.tokenize_pos - 1 };
             } else if (c == ')') {

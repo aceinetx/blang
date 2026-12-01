@@ -227,7 +227,7 @@ pub const Parser = struct {
         std.debug.print("{}", .{self.lexer.peek()});
 
         if (self.lexer.peek().kind == .assign) {
-            _ = self.lexer.peek();
+            _ = self.lexer.next();
 
             const rhs = try self.parse_postfix();
 
@@ -343,7 +343,11 @@ pub const Parser = struct {
             else => {
                 self.lexer.index -= 1;
 
-                return try self.parse_expression();
+                const node = try self.parse_expression();
+
+                _ = try self.expect_token(.semicolon, ParserError.ExpectedSemicolon);
+
+                return node;
             },
         }
     }
