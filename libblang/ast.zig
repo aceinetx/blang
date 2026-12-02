@@ -37,6 +37,31 @@ pub const NodeKind = union(enum) {
     deref: *const Node,
     assignment: Assignment,
     addrof: *const Node,
+    binop: BinOp,
+
+    pub const BinOp = struct {
+        lhs: *const Node,
+        rhs: *const Node,
+        op: Kind,
+
+        pub const Kind = enum {
+            const Self = @This();
+
+            add,
+            sub,
+            mul,
+            div,
+
+            pub fn get_char(self: Self) u8 {
+                return switch (self) {
+                    .add => '+',
+                    .sub => '-',
+                    .mul => '*',
+                    .div => '/',
+                };
+            }
+        };
+    };
 };
 
 pub const Node = struct {

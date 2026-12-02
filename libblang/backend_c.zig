@@ -80,6 +80,18 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
                 store.value,
             });
         },
+        .binop => |binop| {
+            const lhs = binop.lhs;
+            const rhs = binop.rhs;
+            const op = binop.op.get_char();
+
+            try sb.print(allocator, "int64_t _{} = _{} {c} _{};\n", .{
+                id,
+                lhs,
+                op,
+                rhs,
+            });
+        },
         else => |other| {
             try sb.print(allocator, "// unhandled {}\n", .{other});
         },

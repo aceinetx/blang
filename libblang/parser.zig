@@ -230,13 +230,58 @@ pub const Parser = struct {
         return lhs;
     }
 
-    fn parse_assignment(self: *Parser) !*ast.Node {
+    fn parse_additive(self: *Parser) !*ast.Node {
         var lhs = try self.parse_postfix();
+
+        while (true) {
+            const op = self.lexer.peek();
+            switch (op.kind) {
+                .plus => {
+                    _ = self.lexer.next();
+
+                    const rhs = try self.parse_postfix();
+
+                    const node = try self.create_node();
+                    node.* = .{
+                        .location = op.location,
+                        .kind = .{ .binop = .{
+                            .lhs = lhs,
+                            .rhs = rhs,
+                            .op = .add,
+                        } },
+                    };
+                    lhs = node;
+                },
+                .minus => {
+                    _ = self.lexer.next();
+
+                    const rhs = try self.parse_postfix();
+
+                    const node = try self.create_node();
+                    node.* = .{
+                        .location = op.location,
+                        .kind = .{ .binop = .{
+                            .lhs = lhs,
+                            .rhs = rhs,
+                            .op = .sub,
+                        } },
+                    };
+                    lhs = node;
+                },
+                else => break,
+            }
+        }
+
+        return lhs;
+    }
+
+    fn parse_assignment(self: *Parser) !*ast.Node {
+        var lhs = try self.parse_additive();
 
         if (self.lexer.peek().kind == .assign) {
             _ = self.lexer.next();
 
-            const rhs = try self.parse_postfix();
+            const rhs = try self.parse_additive();
 
             var node = try self.create_node();
             node.kind = .{ .assignment = .{

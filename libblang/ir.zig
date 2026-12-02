@@ -23,6 +23,8 @@ pub const Instruction = struct {
         string,
 
         store,
+
+        binop,
     };
 
     pub const Kind = union(Tag) {
@@ -48,14 +50,26 @@ pub const Instruction = struct {
         string: []const u8,
 
         store: Store,
-    };
 
-    pub const Store = struct {
-        // Index to the instruction that holds the alloca'd variabale
-        destination: usize,
+        binop: BinOp,
 
-        // Index to the instruction that holds the value
-        value: usize,
+        pub const Store = struct {
+            // Index to the instruction that holds the alloca'd variabale
+            destination: usize,
+
+            // Index to the instruction that holds the value
+            value: usize,
+        };
+
+        pub const BinOp = struct {
+            // Index to the instruction of lhs value
+            lhs: usize,
+
+            // Index to the instruction of rhs value
+            rhs: usize,
+
+            op: ast.NodeKind.BinOp.Kind,
+        };
     };
 };
 
@@ -255,6 +269,15 @@ pub const IR = struct {
         return 0;
     }
 
+    fn throw_cannot_be_lvalue(self: *Self, location: usize) !void {
+        const diagnostic: Diagnostic = .{
+            .location = location,
+            .kind = .cannot_be_lvalue,
+        };
+
+        try self.diagnostics.append(self.allocator, diagnostic);
+    }
+
     fn gen_node(self: *Self, node: *const ast.Node, rvalue: bool) !?usize {
         return switch (node.kind) {
             .root => |root| {
@@ -365,12 +388,7 @@ pub const IR = struct {
             },
             .number => |number| {
                 if (!rvalue) {
-                    const diagnostic: Diagnostic = .{
-                        .location = node.location,
-                        .kind = .cannot_be_lvalue,
-                    };
-
-                    try self.diagnostics.append(self.allocator, diagnostic);
+                    try self.throw_cannot_be_lvalue(node.location);
                 }
 
                 return try self.add_instruction(.{
@@ -418,12 +436,7 @@ pub const IR = struct {
             },
             .string => |value| {
                 if (!rvalue) {
-                    const diagnostic: Diagnostic = .{
-                        .location = node.location,
-                        .kind = .cannot_be_lvalue,
-                    };
-
-                    try self.diagnostics.append(self.allocator, diagnostic);
+                    try self.throw_cannot_be_lvalue(node.location);
                 }
 
                 const inst = try self.add_instruction(.{
@@ -463,6 +476,25 @@ pub const IR = struct {
                 const index = try self.gen_node(value, false) orelse undefined;
 
                 return index;
+            },
+            .binop => |binop| {
+                if (!rvalue) {
+                    try self.throw_cannot_be_lvalue(node.location);
+                }
+
+                const lhs = try self.gen_node(binop.lhs, true) orelse undefined;
+                const rhs = try self.gen_node(binop.rhs, true) orelse undefined;
+
+                const inst = try self.add_instruction(.{
+                    .source_index = node.location,
+                    .kind = .{ .binop = .{
+                        .lhs = lhs,
+                        .rhs = rhs,
+                        .op = binop.op,
+                    } },
+                });
+
+                return inst;
             },
         };
     }
