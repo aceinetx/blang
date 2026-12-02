@@ -59,6 +59,28 @@ pub fn build(b: *std.Build) void {
 
     // ----------------------------------------------------------
 
+    const zig_b_interop_mod = addBModule(b, blang, translate_c, .{
+        .target = target,
+        .optimize = optimize,
+        .root_source_file = b.path("zig_b_interop/module.b"),
+    });
+
+    const zig_b_interop_exe = b.addExecutable(.{
+        .name = "zig_b_interop",
+        .root_module = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .root_source_file = b.path("zig_b_interop/root.zig"),
+            .imports = &.{
+                .{ .name = "b", .module = zig_b_interop_mod },
+            },
+        }),
+    });
+
+    b.installArtifact(zig_b_interop_exe);
+
+    // ----------------------------------------------------------
+
     const run_step = b.step("run", "Run the app");
 
     const run_cmd = b.addRunArtifact(blang);
@@ -75,36 +97,20 @@ pub fn build(b: *std.Build) void {
 
     // ----------------------------------------------------------
 
-    const mod_tests = b.addTest(.{
-        .root_module = libblang,
-    });
-
-    const run_mod_tests = b.addRunArtifact(mod_tests);
+    const test_modules: []const *std.Build.Module = &.{
+        libblang,
+        zig_b_interop_exe.root_module,
+    };
 
     const test_step = b.step("test", "Run tests");
-    test_step.dependOn(&run_mod_tests.step);
 
-    // ----------------------------------------------------------
-
-    {
-        const mod = addBModule(b, blang, translate_c, .{
-            .target = target,
-            .optimize = optimize,
-            .root_source_file = b.path("zig_b_interop/module.b"),
+    for (test_modules) |mod| {
+        const mod_tests = b.addTest(.{
+            .root_module = mod,
         });
 
-        const exe = b.addExecutable(.{
-            .name = "zig_b_interop",
-            .root_module = b.createModule(.{
-                .target = target,
-                .optimize = optimize,
-                .root_source_file = b.path("zig_b_interop/root.zig"),
-                .imports = &.{
-                    .{ .name = "b", .module = mod },
-                },
-            }),
-        });
+        const run_mod_tests = b.addRunArtifact(mod_tests);
 
-        b.installArtifact(exe);
+        test_step.dependOn(&run_mod_tests.step);
     }
 }
