@@ -1,5 +1,5 @@
 foo(){
-	return(21 + 21);
+	return(22 + 10 * 2);
 }
 
 bar(){
