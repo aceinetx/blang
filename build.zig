@@ -86,16 +86,25 @@ pub fn build(b: *std.Build) void {
 
     // ----------------------------------------------------------
 
-    const b_test_module = addBModule(b, blang, translate_c, .{
-        .target = target,
-        .optimize = optimize,
-        .root_source_file = b.path("blang/b_test_module.b"),
-    });
+    {
+        const mod = addBModule(b, blang, translate_c, .{
+            .target = target,
+            .optimize = optimize,
+            .root_source_file = b.path("zig_b_interop/module.b"),
+        });
 
-    const b_test_exe = b.addExecutable(.{
-        .name = "b_test_exe",
-        .root_module = b_test_module,
-    });
+        const exe = b.addExecutable(.{
+            .name = "zig_b_interop",
+            .root_module = b.createModule(.{
+                .target = target,
+                .optimize = optimize,
+                .root_source_file = b.path("zig_b_interop/root.zig"),
+                .imports = &.{
+                    .{ .name = "b", .module = mod },
+                },
+            }),
+        });
 
-    b.installArtifact(b_test_exe);
+        b.installArtifact(exe);
+    }
 }
