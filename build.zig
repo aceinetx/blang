@@ -1,64 +1,37 @@
 const std = @import("std");
+const Translator = @import("translate_c").Translator;
 
-const BCompileOptions = struct {
-    name: []const u8,
-    target: ?std.Build.ResolvedTarget = null,
-    optimize: ?std.builtin.Optimize = null,
+const BModuleOptions = struct {
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.Optimize,
     root_source_file: std.Build.LazyPath,
     link_libc: bool = true,
 };
 
-fn addBLibrary(b: *std.Build, blang: *std.Build.Step.Compile, opt: BCompileOptions) *std.Build.Step.Compile {
+fn addBModule(b: *std.Build, blang: *std.Build.Step.Compile, translate_c: *std.Build.Dependency, opt: BModuleOptions) *std.Build.Module {
     const run_cmd = b.addRunArtifact(blang);
     run_cmd.addFileArg(opt.root_source_file);
     const output = run_cmd.addOutputFileArg2("a.out.c", .{ .make_absolute = true });
 
-    const lib = b.addLibrary(.{
-        .name = opt.name,
-        .root_module = b.createModule(.{
-            .target = opt.target,
-            .optimize = opt.optimize,
-            .link_libc = opt.link_libc,
-        }),
+    const t: Translator = .init(translate_c, .{
+        .c_source_file = output,
+        .target = opt.target,
+        .optimize = opt.optimize,
+        .link_libc = opt.link_libc,
     });
 
-    lib.root_module.addCSourceFile(.{
-        .language = .c,
-        .file = output,
-    });
+    const mod: *std.Build.Module = t.mod;
 
-    lib.step.dependOn(&run_cmd.step);
-
-    return lib;
-}
-
-fn addBExecutable(b: *std.Build, blang: *std.Build.Step.Compile, opt: BCompileOptions) *std.Build.Step.Compile {
-    const run_cmd = b.addRunArtifact(blang);
-    run_cmd.addFileArg(opt.root_source_file);
-    const output = run_cmd.addOutputFileArg2("a.out.c", .{ .make_absolute = true });
-
-    const lib = b.addExecutable(.{
-        .name = opt.name,
-        .root_module = b.createModule(.{
-            .target = opt.target,
-            .optimize = opt.optimize,
-            .link_libc = opt.link_libc,
-        }),
-    });
-
-    lib.root_module.addCSourceFile(.{
-        .language = .c,
-        .file = output,
-    });
-
-    lib.step.dependOn(&run_cmd.step);
-
-    return lib;
+    return mod;
 }
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+
+    // ----------------------------------------------------------
+
+    const translate_c = b.dependency("translate_c", .{});
 
     // ----------------------------------------------------------
 
@@ -70,7 +43,7 @@ pub fn build(b: *std.Build) void {
 
     // ----------------------------------------------------------
 
-    const exe = b.addExecutable(.{
+    const blang = b.addExecutable(.{
         .name = "blang",
         .root_module = b.createModule(.{
             .target = target,
@@ -82,13 +55,13 @@ pub fn build(b: *std.Build) void {
         }),
     });
 
-    b.installArtifact(exe);
+    b.installArtifact(blang);
 
     // ----------------------------------------------------------
 
     const run_step = b.step("run", "Run the app");
 
-    const run_cmd = b.addRunArtifact(exe);
+    const run_cmd = b.addRunArtifact(blang);
     run_step.dependOn(&run_cmd.step);
 
     run_cmd.step.dependOn(b.getInstallStep());
@@ -98,7 +71,7 @@ pub fn build(b: *std.Build) void {
     // ----------------------------------------------------------
 
     const check_step = b.step("check", "Check");
-    check_step.dependOn(&exe.step);
+    check_step.dependOn(&blang.step);
 
     // ----------------------------------------------------------
 
@@ -113,14 +86,16 @@ pub fn build(b: *std.Build) void {
 
     // ----------------------------------------------------------
 
-    {
-        const lib = addBExecutable(b, exe, .{
-            .name = "b_empty",
-            .target = target,
-            .optimize = optimize,
-            .root_source_file = b.path("examples/empty.b"),
-        });
+    const b_test_module = addBModule(b, blang, translate_c, .{
+        .target = target,
+        .optimize = optimize,
+        .root_source_file = b.path("blang/b_test_module.b"),
+    });
 
-        b.installArtifact(lib);
-    }
+    const b_test_exe = b.addExecutable(.{
+        .name = "b_test_exe",
+        .root_module = b_test_module,
+    });
+
+    b.installArtifact(b_test_exe);
 }
