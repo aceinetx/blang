@@ -15,7 +15,15 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
         .func => |func_id| {
             const func = ir.functions.items[func_id];
 
-            try sb.print(allocator, "int64_t {s} () {{\n", .{func.name});
+            try sb.print(allocator, "int64_t {s} (", .{func.name});
+
+            for (0..func.arg_count) |i| {
+                if (i > 0)
+                    try sb.append(allocator, ',');
+                try sb.print(allocator, "int64_t a{}", .{i});
+            }
+
+            try sb.appendSlice(allocator, ") {\n");
 
             const block = ir.blocks.items[func.body];
             for (block.items) |it| {
@@ -90,6 +98,12 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
                 lhs,
                 op,
                 rhs,
+            });
+        },
+        .arg => |index| {
+            try sb.print(allocator, "int64_t _{} = a{};\n", .{
+                id,
+                index,
             });
         },
         else => |other| {

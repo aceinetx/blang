@@ -25,6 +25,8 @@ pub const Instruction = struct {
         store,
 
         binop,
+
+        arg,
     };
 
     pub const Kind = union(Tag) {
@@ -52,6 +54,8 @@ pub const Instruction = struct {
         store: Store,
 
         binop: BinOp,
+
+        arg: usize,
 
         pub const Store = struct {
             // Index to the instruction that holds the alloca'd variabale
@@ -88,6 +92,8 @@ pub const IR = struct {
         args: []const []const u8,
         // Index to the blocks field of IR
         body: usize,
+
+        arg_count: usize,
     };
 
     pub const Diagnostic = struct {
@@ -325,6 +331,26 @@ pub const IR = struct {
                 const prev_insert_block = self.insert_block;
                 self.insert_block = body;
 
+                for (0.., function.args) |i, arg| {
+                    const arg_value = try self.add_instruction(.{
+                        .source_index = node.location,
+                        .kind = .{ .arg = i },
+                    });
+                    const arg_var = try self.add_instruction(.{
+                        .source_index = node.location,
+                        .kind = .alloca,
+                    });
+                    _ = try self.add_instruction(.{
+                        .source_index = node.location,
+                        .kind = .{ .store = .{
+                            .destination = arg_var,
+                            .value = arg_value,
+                        } },
+                    });
+
+                    try self.scope_add(arg, arg_var, node.location);
+                }
+
                 switch (function.statement.kind) {
                     .block => |children| {
                         for (children) |child| {
@@ -348,6 +374,7 @@ pub const IR = struct {
                     .name = try self.arena.allocator().dupe(u8, function.name),
                     .args = args,
                     .body = body,
+                    .arg_count = function.args.len,
                 });
                 const func = self.functions.items.len - 1;
 

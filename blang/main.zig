@@ -15,6 +15,7 @@ pub fn main(init: std.process.Init) !void {
     const dir = std.Io.Dir.cwd();
 
     const code = try dir.readFileAlloc(init.io, filename, init.arena.allocator(), .unlimited);
+    std.mem.replaceScalar(u8, code, '\t', ' ');
 
     var lexer = libblang.lexer.Lexer.init(init.gpa, code);
     defer lexer.deinit();

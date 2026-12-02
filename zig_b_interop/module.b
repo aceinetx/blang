@@ -8,3 +8,7 @@ bar(){
 	y = &x;
 	return(*y);
 }
+
+add(x, y){
+	return(x + y);
+}
