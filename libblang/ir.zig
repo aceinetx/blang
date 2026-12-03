@@ -27,6 +27,8 @@ pub const Instruction = struct {
         binop,
 
         arg,
+
+        func_call,
     };
 
     pub const Kind = union(Tag) {
@@ -57,6 +59,8 @@ pub const Instruction = struct {
 
         arg: usize,
 
+        func_call: FuncCall,
+
         pub const Store = struct {
             // Index to the instruction that holds the alloca'd variabale
             destination: usize,
@@ -73,6 +77,13 @@ pub const Instruction = struct {
             rhs: usize,
 
             op: ast.NodeKind.BinOp.Kind,
+        };
+
+        pub const FuncCall = struct {
+            // Index to the instruction of the function
+            func: usize,
+
+            args: []usize,
         };
     };
 };
@@ -378,10 +389,14 @@ pub const IR = struct {
                 });
                 const func = self.functions.items.len - 1;
 
-                return try self.add_instruction(.{
+                const func_inst = try self.add_instruction(.{
                     .source_index = node.location,
                     .kind = .{ .func = func },
                 });
+
+                try self.scope_add(function.name, func_inst, node.location);
+
+                return func_inst;
             },
             .block => |children| {
                 try self.blocks.append(self.allocator, std.ArrayList(usize).empty);
@@ -518,6 +533,26 @@ pub const IR = struct {
                         .lhs = lhs,
                         .rhs = rhs,
                         .op = binop.op,
+                    } },
+                });
+
+                return inst;
+            },
+            .func_call => |func_call| {
+                const func = try self.gen_node(func_call.expr, false) orelse undefined;
+
+                const args = try self.arena.allocator().alloc(usize, func_call.args.len);
+
+                for (0.., func_call.args) |i, arg| {
+                    const index = try self.gen_node(arg, true) orelse undefined;
+                    args[i] = index;
+                }
+
+                const inst = try self.add_instruction(.{
+                    .source_index = node.location,
+                    .kind = .{ .func_call = .{
+                        .func = func,
+                        .args = args,
                     } },
                 });
 

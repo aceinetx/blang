@@ -16,6 +16,7 @@ pub const ParserError = error{
     ExpectedLparen,
     ExpectedRparen,
     ExpectedSemicolon,
+    ExpectedCommaOrRparen,
     UnexpectedStatementToken,
     UnexpectedFunctionArgsToken,
     ExpectedIdentifierOrRparen,
@@ -222,10 +223,53 @@ pub const Parser = struct {
         }
     }
 
-    fn parse_postfix(self: *Parser) !*ast.Node {
-        const lhs = self.parse_primary();
+    fn parse_postfix(self: *Parser) ParserError!*ast.Node {
+        var lhs = try self.parse_primary();
 
-        // TODO
+        const next = self.lexer.peek();
+        switch (next.kind) {
+            .lparen => {
+                _ = self.lexer.next();
+
+                const node = try self.create_node();
+                node.* = .{
+                    .location = next.location,
+                    .kind = .{ .func_call = .{
+                        .expr = lhs,
+                        .args = &.{},
+                    } },
+                };
+
+                var args: std.ArrayList(*const ast.Node) = .empty;
+                defer args.deinit(self.allocator);
+
+                while (next.kind != .rparen) {
+                    var tok = self.lexer.peek();
+
+                    const expr = try self.parse_expression();
+
+                    try args.append(self.allocator, expr);
+
+                    tok = self.lexer.peek();
+                    if (tok.kind == .rparen) {
+                        _ = self.lexer.next();
+                        break;
+                    } else if (tok.kind == .comma) {
+                        _ = self.lexer.next();
+                    } else {
+                        self.diagnostics.faulty_token = tok;
+                        self.diagnostics.location = tok.location;
+                        return ParserError.ExpectedCommaOrRparen;
+                    }
+                }
+
+                const args_moved = try self.arena.allocator().dupe(*const ast.Node, args.items);
+                node.kind.func_call.args = args_moved;
+
+                lhs = node;
+            },
+            else => {},
+        }
 
         return lhs;
     }
@@ -391,7 +435,7 @@ pub const Parser = struct {
                 return node;
             },
             .kw_auto => {
-                var autovars = std.ArrayList(ast.AutoVar).empty;
+                var autovars = std.ArrayList(ast.NodeKind.AutoVar).empty;
                 defer autovars.deinit(self.allocator);
 
                 while (true) {
@@ -400,7 +444,7 @@ pub const Parser = struct {
                     // NOTE: This would be a dangling reference once the array
                     // is modified, but it should be fine since we don't
                     // modify it in this variable's lifetime
-                    var autovar: *ast.AutoVar = autovars.lastPtr().?;
+                    var autovar: *ast.NodeKind.AutoVar = autovars.lastPtr().?;
 
                     const name = try self.expect_token(.identifier, ParserError.ExpectedIdentifier);
                     autovar.name = try self.arena.allocator().dupe(u8, name.kind.identifier);
@@ -432,7 +476,7 @@ pub const Parser = struct {
 
                 _ = try self.expect_token(.semicolon, ParserError.ExpectedSemicolon);
 
-                const autovars_moved = try self.arena.allocator().dupe(ast.AutoVar, autovars.items);
+                const autovars_moved = try self.arena.allocator().dupe(ast.NodeKind.AutoVar, autovars.items);
 
                 const node = try self.create_node();
                 node.* = .{

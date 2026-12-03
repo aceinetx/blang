@@ -1,5 +1,9 @@
+add(x, y){
+	return(x + y);
+}
+
 foo(){
-	return(22 + 10 * 2);
+	return(add(21, 21));
 }
 
 bar(){
@@ -7,8 +11,4 @@ bar(){
 	x = 23 + 23 + 23;
 	y = &x;
 	return(*y);
-}
-
-add(x, y){
-	return(x + y);
 }

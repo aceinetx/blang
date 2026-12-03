@@ -1,29 +1,5 @@
 const std = @import("std");
 
-pub const GlobalVariable = struct {
-    name: []const u8,
-    initializers: []const *Node,
-    is_vector: bool,
-    vector_size: i64,
-};
-
-pub const FunctionDefinition = struct {
-    name: []const u8,
-    args: []const []const u8,
-    statement: *Node,
-};
-
-pub const AutoVar = struct {
-    name: []const u8 = &.{},
-    initializer: ?*const Node = null,
-    location: usize = 0,
-};
-
-pub const Assignment = struct {
-    lhs: *const Node,
-    rhs: *const Node,
-};
-
 pub const NodeKind = union(enum) {
     root: []const *const Node,
     number: i64,
@@ -38,6 +14,7 @@ pub const NodeKind = union(enum) {
     assignment: Assignment,
     addrof: *const Node,
     binop: BinOp,
+    func_call: FuncCall,
 
     pub const BinOp = struct {
         lhs: *const Node,
@@ -61,6 +38,35 @@ pub const NodeKind = union(enum) {
                 };
             }
         };
+    };
+
+    pub const GlobalVariable = struct {
+        name: []const u8,
+        initializers: []const *Node,
+        is_vector: bool,
+        vector_size: i64,
+    };
+
+    pub const FunctionDefinition = struct {
+        name: []const u8,
+        args: []const []const u8,
+        statement: *Node,
+    };
+
+    pub const AutoVar = struct {
+        name: []const u8 = &.{},
+        initializer: ?*const Node = null,
+        location: usize = 0,
+    };
+
+    pub const Assignment = struct {
+        lhs: *const Node,
+        rhs: *const Node,
+    };
+
+    pub const FuncCall = struct {
+        expr: *const Node,
+        args: []*const Node,
     };
 };
 
@@ -155,6 +161,18 @@ pub const Node = struct {
             .addrof => |node| {
                 std.debug.print("- addrof\n", .{});
                 node.print(indent + 1);
+            },
+            .binop => |binop| {
+                std.debug.print("- binop {c}\n", .{binop.op.get_char()});
+                binop.lhs.print(indent + 1);
+                binop.rhs.print(indent + 1);
+            },
+            .func_call => |func_call| {
+                std.debug.print("- func_call\n", .{});
+                func_call.expr.print(indent + 1);
+                for (func_call.args) |arg| {
+                    arg.print(indent + 1);
+                }
             },
         }
     }

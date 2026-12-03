@@ -106,6 +106,23 @@ fn gen_inst(allocator: std.mem.Allocator, sb: *std.ArrayList(u8), ir: *const IR,
                 index,
             });
         },
+        .func_call => |func_call| {
+            const func_name = ir.functions.items[ir.instructions.items[func_call.func].kind.func].name;
+
+            try sb.print(allocator, "int64_t _{} = {s}(", .{
+                id,
+                func_name,
+            });
+
+            for (0.., func_call.args) |i, arg| {
+                if (i > 0) try sb.append(allocator, ',');
+                try sb.print(allocator, "_{}", .{
+                    arg,
+                });
+            }
+
+            try sb.appendSlice(allocator, ");\n");
+        },
         else => |other| {
             try sb.print(allocator, "// unhandled {}\n", .{other});
         },
