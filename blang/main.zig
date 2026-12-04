@@ -26,10 +26,10 @@ pub fn main(init: std.process.Init) !void {
     const code = try dir.readFileAlloc(init.io, file_path_full, init.arena.allocator(), .unlimited);
     std.mem.replaceScalar(u8, code, '\t', ' ');
 
-    var lexer = libblang.lexer.Lexer.init(init.gpa, code);
+    var lexer = libblang.Lexer.init(init.gpa, code);
     defer lexer.deinit();
 
-    var parser = libblang.parser.Parser.init(init.gpa, &lexer);
+    var parser = libblang.Parser.init(init.gpa, &lexer);
     defer parser.deinit();
 
     parser.parse_program() catch |e| {
@@ -44,7 +44,7 @@ pub fn main(init: std.process.Init) !void {
 
     // parser.root.?.print(0);
 
-    var ir = libblang.ir.IR.init(init.gpa);
+    var ir = libblang.IR.init(init.gpa);
     defer ir.deinit();
 
     ir.gen(parser.root.?) catch |e| {

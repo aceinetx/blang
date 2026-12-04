@@ -1,4 +1,4 @@
-pub const TokenKindTag = enum {
+pub const Kind = enum {
     eof,
     number,
     identifier,
@@ -48,7 +48,7 @@ pub const TokenKindTag = enum {
     exclamation,
 };
 
-pub const TokenKind = union(TokenKindTag) {
+pub const TokenKind = union(Kind) {
     eof: void,
     number: i64,
     identifier: []const u8,
@@ -98,7 +98,5 @@ pub const TokenKind = union(TokenKindTag) {
     exclamation: void,
 };
 
-pub const Token = struct {
-    kind: TokenKind,
-    location: usize,
-};
+kind: TokenKind,
+location: usize,

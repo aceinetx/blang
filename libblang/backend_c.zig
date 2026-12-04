@@ -1,5 +1,5 @@
 const std = @import("std");
-const IR = @import("ir.zig").IR;
+const IR = @import("IR.zig");
 const util = @import("util.zig");
 
 const Context = struct {
