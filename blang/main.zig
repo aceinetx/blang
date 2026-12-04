@@ -4,7 +4,7 @@ const std = @import("std");
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
 
-    const filename = args[1];
+    const file_name = args[1];
 
     const output =
         if (args.len >= 3)
@@ -14,7 +14,16 @@ pub fn main(init: std.process.Init) !void {
 
     const dir = std.Io.Dir.cwd();
 
-    const code = try dir.readFileAlloc(init.io, filename, init.arena.allocator(), .unlimited);
+    const file_path_full = blk: {
+        const file = try dir.openFile(init.io, file_name, .{});
+        defer file.close(init.io);
+
+        var filepath_full: [1024]u8 = undefined;
+        const size = try file.realPath(init.io, &filepath_full);
+        break :blk filepath_full[0..size];
+    };
+
+    const code = try dir.readFileAlloc(init.io, file_path_full, init.arena.allocator(), .unlimited);
     std.mem.replaceScalar(u8, code, '\t', ' ');
 
     var lexer = libblang.lexer.Lexer.init(init.gpa, code);
@@ -104,7 +113,7 @@ pub fn main(init: std.process.Init) !void {
 
     // ir.dump();
 
-    var c_code = try libblang.backends.c.gen(init.gpa, &ir, code, filename);
+    var c_code = try libblang.backends.c.gen(init.gpa, &ir, code, file_path_full);
     defer c_code.deinit(init.gpa);
 
     // std.log.info("{s}", .{c_code.items});
