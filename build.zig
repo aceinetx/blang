@@ -62,7 +62,7 @@ pub fn build(b: *std.Build) void {
     const zig_b_interop_mod = addBModule(b, blang, translate_c, .{
         .target = target,
         .optimize = optimize,
-        .root_source_file = b.path("zig_b_interop/module.b"),
+        .root_source_file = b.path("examples/zig_b_interop/module.b"),
     });
 
     const zig_b_interop_exe = b.addExecutable(.{
@@ -70,7 +70,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .target = target,
             .optimize = optimize,
-            .root_source_file = b.path("zig_b_interop/root.zig"),
+            .root_source_file = b.path("examples/zig_b_interop/root.zig"),
             .imports = &.{
                 .{ .name = "b", .module = zig_b_interop_mod },
             },
