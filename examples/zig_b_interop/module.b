@@ -8,7 +8,7 @@ foo(){
 
 bar(){
 	auto x, y;
-	x = 23 + 23 + 23;
+	x = add(23, add(23, 23));
 	y = &x;
 	return(*y);
 }
