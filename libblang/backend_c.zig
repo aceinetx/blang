@@ -8,20 +8,16 @@ const Context = struct {
     ir: *const IR,
     source_code: []const u8,
     source_path: []const u8,
-    last_line_directive_line_number: usize = undefined,
 };
 
 fn gen_inst(C: *Context, id: usize) !void {
     const inst = C.ir.instructions.items[id];
 
     const loc = util.exact_location_from_location(C.source_code, inst.source_index) orelse undefined;
-    if (C.last_line_directive_line_number != loc.line_number) {
-        try C.sb.print(C.allocator, "#line {} \"{s}\"\n", .{
-            loc.line_number,
-            C.source_path,
-        });
-        C.last_line_directive_line_number = loc.line_number;
-    }
+    try C.sb.print(C.allocator, "#line {} \"{s}\"\n", .{
+        loc.line_number,
+        C.source_path,
+    });
 
     switch (inst.kind) {
         .func => |func_id| {
