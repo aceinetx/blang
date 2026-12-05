@@ -502,7 +502,7 @@ fn gen_node(self: *Self, node: *const ast.Node, rvalue: bool) !?usize {
             return inst;
         },
         .deref => |deref| {
-            const value = try self.gen_node(deref, true) orelse undefined;
+            const value = try self.gen_node(deref, rvalue) orelse undefined;
 
             const inst = try self.add_instruction(.{
                 .source_index = node.location,
