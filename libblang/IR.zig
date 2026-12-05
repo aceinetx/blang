@@ -31,6 +31,8 @@ pub const Instruction = struct {
         arg,
 
         func_call,
+
+        extrn,
     };
 
     pub const Kind = union(Tag) {
@@ -62,6 +64,9 @@ pub const Instruction = struct {
         arg: usize,
 
         func_call: FuncCall,
+
+        // Index to the externs field of IR
+        extrn: usize,
 
         pub const Store = struct {
             // Index to the instruction that holds the alloca'd variabale
@@ -141,15 +146,19 @@ global_variables: std.ArrayList(GlobalVariable) = .empty,
 functions: std.ArrayList(Function) = .empty,
 insert_block: usize = 0,
 diagnostics: std.ArrayList(Diagnostic) = .empty,
+externs: std.StringHashMap(void),
 
 pub fn init(allocator: std.mem.Allocator) Self {
     return Self{
         .allocator = allocator,
         .arena = .init(allocator),
+        .externs = .init(allocator),
     };
 }
 
 pub fn deinit(self: *Self) void {
+    self.externs.deinit();
+
     self.diagnostics.deinit(self.allocator);
 
     self.functions.deinit(self.allocator);
