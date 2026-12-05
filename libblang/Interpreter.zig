@@ -216,3 +216,24 @@ test {
 
     try std.testing.expectEqual(69, interp.return_value);
 }
+
+test {
+    var ir = try testing.compile_easy(std.testing.allocator,
+        \\deref(p){
+        \\return(*p);
+        \\}
+        \\
+        \\main(){
+        \\auto x 69;
+        \\return(deref(&x));
+        \\}
+    );
+    defer ir.deinit();
+
+    var interp = Self.init(std.testing.allocator, &ir);
+    defer interp.deinit();
+
+    try interp.executeMain();
+
+    try std.testing.expectEqual(69, interp.return_value);
+}
