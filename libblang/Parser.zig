@@ -12,6 +12,7 @@ pub const Error = error{
     UnexpectedIvalToken,
     UnexpectedIvalListToken,
     UnexpectedAutoVarListToken,
+    UnexpectedExternListToken,
     ExpectedRbracket,
     ExpectedRbrace,
     ExpectedIdentifier,
@@ -395,6 +396,36 @@ fn parse_expression(self: *Self) !*ast.Node {
     return self.parse_assignment();
 }
 
+fn parse_extern_declaration(self: *Self, keyword: Token) !*ast.Node {
+    var names = std.ArrayList([]const u8).empty;
+    defer names.deinit(self.allocator);
+
+    while (true) {
+        const name = try self.expect_token(.identifier, Error.ExpectedIdentifier);
+        try names.append(self.allocator, try self.arena.allocator().dupe(u8, name.kind.identifier));
+
+        const separator = self.lexer.next();
+        switch (separator.kind) {
+            .comma => continue,
+            .semicolon => break,
+            else => {
+                self.diagnostics.location = separator.location;
+                self.diagnostics.faulty_token = separator;
+                return Error.UnexpectedExternListToken;
+            },
+        }
+    }
+
+    const node = try self.create_node();
+    node.* = .{
+        .kind = .{
+            .extern_decl = try self.arena.allocator().dupe([]const u8, names.items),
+        },
+        .location = keyword.location,
+    };
+    return node;
+}
+
 fn parse_statement(self: *Self) !*ast.Node {
     const stmt_token = self.lexer.next();
     switch (stmt_token.kind) {
@@ -488,6 +519,7 @@ fn parse_statement(self: *Self) !*ast.Node {
             };
             return node;
         },
+        .kw_extrn => return self.parse_extern_declaration(stmt_token),
         else => {
             self.lexer.index -= 1;
 

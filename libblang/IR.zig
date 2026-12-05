@@ -470,6 +470,9 @@ fn gen_node(self: *Self, node: *const ast.Node, rvalue: bool) !?usize {
 
             return null;
         },
+        .extern_decl => {
+            return null;
+        },
         .varref => |name| {
             const index = try self.scope_get(name, node.location);
 

@@ -8,6 +8,7 @@ pub const NodeKind = union(enum) {
     ret: ?*const Node,
     block: []const *const Node,
     autovar: []const AutoVar,
+    extern_decl: []const []const u8,
     varref: []const u8,
     string: []const u8,
     deref: *const Node,
@@ -141,6 +142,13 @@ pub const Node = struct {
                     if (autovar.initializer != null) autovar.initializer.?.print(0);
 
                     std.debug.print("\n", .{});
+                }
+            },
+            .extern_decl => |names| {
+                std.debug.print("- extern_decl\n", .{});
+                for (names) |name| {
+                    Node.print_indent(indent + 1);
+                    std.debug.print("- {s}\n", .{name});
                 }
             },
             .varref => |name| {
