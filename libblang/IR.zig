@@ -65,8 +65,8 @@ pub const Instruction = struct {
 
         func_call: FuncCall,
 
-        // Index to the externs field of IR
-        extrn: usize,
+        // Array of Index to the externs field of IR
+        extrn: []const usize,
 
         pub const Store = struct {
             // Index to the instruction that holds the alloca'd variabale
@@ -146,18 +146,17 @@ global_variables: std.ArrayList(GlobalVariable) = .empty,
 functions: std.ArrayList(Function) = .empty,
 insert_block: usize = 0,
 diagnostics: std.ArrayList(Diagnostic) = .empty,
-externs: std.StringHashMap(void),
+externs: std.ArrayList([]const u8) = .empty,
 
 pub fn init(allocator: std.mem.Allocator) Self {
     return Self{
         .allocator = allocator,
         .arena = .init(allocator),
-        .externs = .init(allocator),
     };
 }
 
 pub fn deinit(self: *Self) void {
-    self.externs.deinit();
+    self.externs.deinit(self.allocator);
 
     self.diagnostics.deinit(self.allocator);
 
@@ -470,8 +469,30 @@ fn gen_node(self: *Self, node: *const ast.Node, rvalue: bool) !?usize {
 
             return null;
         },
-        .extern_decl => {
-            return null;
+        .extern_decl => |extrns| {
+            var indecies = try self.arena.allocator().alloc(usize, extrns.len);
+
+            main: for (0.., extrns) |i, extrn| {
+                for (self.externs.items) |name| {
+                    if (std.mem.eql(u8, name, extrn)) continue :main;
+                }
+
+                const name = try self.arena.allocator().dupe(u8, extrn);
+                try self.externs.append(self.allocator, name);
+                const index = self.externs.items.len - 1;
+                indecies[i] = index;
+            }
+
+            const inst = try self.add_instruction(.{
+                .source_index = node.location,
+                .kind = .{ .extrn = indecies },
+            });
+
+            for (extrns) |extrn| {
+                try self.scope_add(extrn, inst, node.location);
+            }
+
+            return inst;
         },
         .varref => |name| {
             const index = try self.scope_get(name, node.location);

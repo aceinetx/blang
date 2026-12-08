@@ -4,6 +4,7 @@ const util = @import("util.zig");
 
 const Context = struct {
     allocator: std.mem.Allocator,
+    arena: std.mem.Allocator,
     sb: std.ArrayList(u8),
     ir: *const IR,
     source_code: []const u8,
@@ -80,12 +81,11 @@ fn gen_inst(C: *Context, id: usize) !void {
         },
         .string => |string| {
             try C.sb.print(C.allocator, "char _{}s[] = {{", .{id});
-            for (0.., string) |i, char| {
-                if (i > 0)
-                    try C.sb.append(C.allocator, ',');
+            for (string) |char| {
                 try C.sb.print(C.allocator, "{}", .{char});
+                try C.sb.append(C.allocator, ',');
             }
-            try C.sb.appendSlice(C.allocator, "};\n");
+            try C.sb.appendSlice(C.allocator, "0};\n");
 
             try C.sb.print(C.allocator, "int64_t _{} = (int64_t)_{0}s;\n", .{id});
         },
@@ -115,7 +115,13 @@ fn gen_inst(C: *Context, id: usize) !void {
             });
         },
         .func_call => |func_call| {
-            const func_name = C.ir.functions.items[C.ir.instructions.items[func_call.func].kind.func].name;
+            const target = C.ir.instructions.items[func_call.func];
+
+            const func_name = switch (target.kind) {
+                .func => |func| C.ir.functions.items[func].name,
+                .extrn => try C.arena.print("_{}", .{func_call.func}), // TODO
+                else => @panic("unsupported function call target"),
+            };
 
             try C.sb.print(C.allocator, "int64_t _{} = ((int64_t(*)(", .{
                 id,
@@ -138,6 +144,12 @@ fn gen_inst(C: *Context, id: usize) !void {
 
             try C.sb.appendSlice(C.allocator, ");\n");
         },
+        .extrn => |extrn| {
+            for (extrn) |i| {
+                const name = C.ir.externs.items[i];
+                try C.sb.print(C.allocator, "int64_t *_{} = &{s};\n", .{ id, name });
+            }
+        },
         else => |other| {
             try C.sb.print(C.allocator, "// unhandled {}\n", .{other});
         },
@@ -145,8 +157,12 @@ fn gen_inst(C: *Context, id: usize) !void {
 }
 
 pub fn gen(allocator: std.mem.Allocator, ir: *const IR, source_code: []const u8, source_path: []const u8) !std.ArrayList(u8) {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+
     var C = Context{
         .allocator = allocator,
+        .arena = arena.allocator(),
         .sb = std.ArrayList(u8).empty,
         .ir = ir,
         .source_code = source_code,
@@ -154,6 +170,10 @@ pub fn gen(allocator: std.mem.Allocator, ir: *const IR, source_code: []const u8,
     };
 
     try C.sb.appendSlice(allocator, "#include <stdint.h>\n");
+
+    for (ir.externs.items) |name| {
+        try C.sb.print(allocator, "extern int64_t {s};\n", .{name});
+    }
 
     for (ir.blocks.items[0].items) |inst_id| {
         try gen_inst(&C, inst_id);
